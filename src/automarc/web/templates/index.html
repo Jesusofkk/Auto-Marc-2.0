@@ -1,0 +1,1495 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoMARC 2.0 — Bancada de Catalogação MARC21</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/css/automarc.css">
+  <script src="/static/vendor/zxing-browser.min.js" defer></script>
+  <script src="/static/js/api.js" defer></script>
+  <script src="/static/js/marc-editor.js" defer></script>
+  <script src="/static/js/desktop.js" defer></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
+</head>
+<body>
+<div class="desktop-shell" x-data="automarcDesktop()">
+
+  <!-- ======================================================================
+       Cabeçalho / Barra de Trabalho
+       ====================================================================== -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">M21</div>
+        <div class="brand-text">
+          <span class="brand-title">AutoMARC 2.0</span>
+          <span class="brand-sub">Catalogação MARC21</span>
+        </div>
+      </div>
+
+      <div class="batch-bar">
+        <label class="field-label" for="batch-select" style="margin:0;">Lote:</label>
+        <select
+          id="batch-select"
+          class="select select-sm batch-select"
+          :value="activeBatchId"
+          @change="selectBatch($event.target.value, true)"
+          aria-label="Selecionar lote ativo"
+        >
+          <template x-for="batch in batches" :key="batch.id">
+            <option :value="batch.id" :selected="batch.id === activeBatchId" x-text="batch.name"></option>
+          </template>
+        </select>
+        <button type="button" class="btn btn-sm" @click="openBatchModal('batch_create')" title="Criar novo lote">+ Novo</button>
+        <button type="button" class="btn btn-sm btn-ghost" @click="openBatchModal('batch_rename')" :disabled="!activeBatch" title="Renomear lote ativo">Renomear</button>
+        <button type="button" class="btn btn-sm btn-ghost" @click="openBatchModal('batch_delete')" :disabled="!activeBatch" title="Excluir lote ativo">Excluir</button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <span
+        class="ws-pill"
+        :class="{ connected: mobileCount > 0 }"
+        :title="wsConnected ? 'WebSocket local conectado' : 'Reconectando WebSocket...'"
+      >
+        <span class="dot" :class="mobileCount > 0 ? 'dot-online' : (wsConnected ? 'dot-warn' : 'dot-offline')"></span>
+        <span x-text="mobileCount > 0 ? (mobileCount === 1 ? '1 celular conectado' : mobileCount + ' celulares conectados') : (wsConnected ? 'Sem celular' : 'Reconectando...')"></span>
+      </span>
+
+      <button
+        type="button"
+        class="btn btn-sm btn-primary"
+        @click="openQrModal()"
+        :disabled="!health.mobile_enabled"
+        :title="health.mobile_enabled ? 'Conectar celular como câmera via QR Code' : 'Câmera móvel desativada nas configurações'"
+      >
+        Conectar Celular (QR Code)
+      </button>
+
+      <button type="button" class="btn btn-sm btn-success" @click="openExportModal()" :disabled="!activeBatch">
+        Exportar Lote
+      </button>
+
+      <button type="button" class="btn btn-sm" @click="openSettingsModal()">Configurações</button>
+
+      <button type="button" class="btn btn-sm btn-danger" @click="activeModal = 'shutdown'" title="Encerrar servidores locais do AutoMARC">
+        Encerrar AutoMARC
+      </button>
+    </div>
+  </header>
+
+  <!-- ======================================================================
+       Bancada de Captura (Painel Superior com 3 Abas)
+       ====================================================================== -->
+  <section class="capture-bar" aria-label="Bancada de Captura">
+    <div class="capture-tabs-header">
+      <div class="capture-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          class="capture-tab"
+          :class="{ active: captureTab === 'isbn' }"
+          @click="captureTab = 'isbn'; captureCollapsed = false; stopWebcam(); $nextTick(() => focusIsbn())"
+        >
+          1. ISBN / Leitor USB
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="capture-tab"
+          :class="{ active: captureTab === 'camera' }"
+          @click="captureTab = 'camera'; captureCollapsed = false"
+        >
+          2. Câmera PC &amp; Foto
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="capture-tab"
+          :class="{ active: captureTab === 'batch' }"
+          @click="captureTab = 'batch'; captureCollapsed = false; stopWebcam()"
+        >
+          3. Modo Lote (ISBNs / CSV / Fotos)
+        </button>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="badge badge-info" x-show="batchProgress.pending > 0" x-cloak>
+          <span class="spinner"></span>
+          <span x-text="batchProgress.pending + ' em processamento'"></span>
+        </span>
+        <button
+          type="button"
+          class="btn btn-xs btn-ghost"
+          @click="captureCollapsed = !captureCollapsed"
+          x-text="captureCollapsed ? 'Expandir captura' : 'Recolher captura'"
+        ></button>
+      </div>
+    </div>
+
+    <div class="capture-body" x-show="!captureCollapsed">
+
+      <!-- Aba 1: ISBN / Leitor USB + Busca Textual -->
+      <div x-show="captureTab === 'isbn'">
+        <form class="isbn-row" @submit.prevent="submitIsbn()">
+          <div class="isbn-input-wrap">
+            <input
+              x-ref="isbnInput"
+              type="text"
+              class="input isbn-input"
+              x-model="isbnInput"
+              placeholder="Bipe ou digite o ISBN-10 / ISBN-13 e pressione Enter..."
+              autocomplete="off"
+              spellcheck="false"
+              :disabled="!activeBatch || isbnBusy"
+            >
+          </div>
+          <button type="submit" class="btn btn-primary" :disabled="!activeBatch || isbnBusy || !isbnInput.trim()">
+            <span class="spinner" x-show="isbnBusy" x-cloak></span>
+            Buscar ISBN
+          </button>
+          <button
+            type="button"
+            class="btn"
+            @click="showTextSearch = !showTextSearch"
+            x-text="showTextSearch ? 'Ocultar busca por título' : 'Buscar por Título / Autor'"
+          ></button>
+          <button
+            type="button"
+            class="btn btn-sm btn-ghost"
+            x-show="mobileCount > 0"
+            x-cloak
+            @click="sendMobileCaptureRequest('unknown')"
+            title="Dispara aviso de captura no celular conectado"
+          >
+            Pedir captura no celular
+          </button>
+          <span style="font-size:11.5px; color:var(--ink-muted); margin-left:auto;">
+            Atalhos: <kbd class="mono">/</kbd> focar ISBN · <kbd class="mono">Ctrl+S</kbd> salvar · <kbd class="mono">Alt+↑/↓</kbd> navegar fila
+          </span>
+        </form>
+
+        <form class="text-search-grid" x-show="showTextSearch" x-cloak @submit.prevent="submitTextSearch()">
+          <div>
+            <label class="field-label" for="search-title">Título</label>
+            <input id="search-title" type="text" class="input input-sm" x-model="textQuery.title" placeholder="Ex.: Dom Casmurro">
+          </div>
+          <div>
+            <label class="field-label" for="search-author">Autor</label>
+            <input id="search-author" type="text" class="input input-sm" x-model="textQuery.author" placeholder="Ex.: Machado de Assis">
+          </div>
+          <div>
+            <label class="field-label" for="search-year">Ano</label>
+            <input id="search-year" type="number" min="1" max="9999" class="input input-sm" x-model="textQuery.year" placeholder="2020">
+          </div>
+          <div>
+            <label class="field-label" for="search-pub">Editora</label>
+            <input id="search-pub" type="text" class="input input-sm" x-model="textQuery.publisher" placeholder="Ex.: Companhia das Letras">
+          </div>
+          <div>
+            <label class="field-label" for="search-ed">Edição</label>
+            <input id="search-ed" type="text" class="input input-sm" x-model="textQuery.edition" placeholder="Ex.: 2">
+          </div>
+          <div>
+            <button type="submit" class="btn btn-sm btn-primary" :disabled="!activeBatch || textBusy">
+              <span class="spinner" x-show="textBusy" x-cloak></span>
+              Pesquisar obra
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Aba 2: Câmera PC & Upload de Foto -->
+      <div x-show="captureTab === 'camera'" x-cloak>
+        <div class="camera-grid">
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <label class="field-label" for="image-kind" style="margin:0;">Tipo de documento:</label>
+              <select id="image-kind" class="select select-sm" style="width:auto;" x-model="imageKind">
+                <option value="unknown">Automático</option>
+                <option value="cover">Capa</option>
+                <option value="back_cover">Contracapa</option>
+                <option value="cip">Ficha Catalográfica (CIP)</option>
+              </select>
+            </div>
+
+            <div
+              class="dropzone"
+              :class="{ dragging: imageDragging }"
+              @dragover.prevent="imageDragging = true"
+              @dragleave.prevent="imageDragging = false"
+              @drop.prevent="onDropImage($event)"
+              @click="$refs.singleImageInput.click()"
+            >
+              <input
+                x-ref="singleImageInput"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/bmp,image/tiff"
+                style="display:none;"
+                @change="onSingleImageInput($event)"
+              >
+              <div style="font-weight:600; margin-bottom:4px;">
+                <span class="spinner" x-show="imageBusy" x-cloak></span>
+                Arraste uma foto (ou várias) aqui, ou clique para escolher
+              </div>
+              <div style="font-size:12px; color:var(--ink-muted);">
+                JPEG, PNG, WebP, BMP ou TIFF · Código de barras EAN-13, OCR local e visão IA (quando ativada)
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-primary" x-show="!webcamActive" @click="startWebcam()">
+                Ativar Webcam do PC
+              </button>
+              <button type="button" class="btn btn-sm btn-success" x-show="webcamActive" x-cloak @click="captureWebcamFrame()" :disabled="imageBusy">
+                Capturar Foto
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="webcamScanOn ? 'btn-warning' : ''"
+                x-show="webcamActive"
+                x-cloak
+                @click="toggleWebcamBarcodeScan()"
+                x-text="webcamScanOn ? 'Parar Leitor EAN-13' : 'Ler EAN-13 Contínuo'"
+              ></button>
+              <button type="button" class="btn btn-sm btn-ghost" x-show="webcamActive" x-cloak @click="stopWebcam()">
+                Desligar Webcam
+              </button>
+            </div>
+
+            <div class="webcam-box" x-show="webcamActive" x-cloak>
+              <video x-ref="pcWebcamVideo" playsinline muted></video>
+            </div>
+            <div class="badge badge-danger" x-show="webcamError" x-cloak x-text="webcamError"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aba 3: Modo Lote -->
+      <div x-show="captureTab === 'batch'" x-cloak>
+        <div class="batch-mode-grid">
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <label class="field-label" for="batch-isbns">Colar vários ISBNs (um por linha) ou importar CSV/TXT</label>
+            <textarea
+              id="batch-isbns"
+              class="textarea mono"
+              rows="3"
+              x-model="batchIsbnText"
+              placeholder="9788535914849&#10;9788525406958&#10;0-306-40615-2"
+            ></textarea>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-primary" @click="submitBatchIsbns()" :disabled="!activeBatch || batchBusy || !batchIsbnText.trim()">
+                <span class="spinner" x-show="batchBusy" x-cloak></span>
+                Enfileirar ISBNs colados
+              </button>
+              <button type="button" class="btn btn-sm" @click="$refs.csvFileInput.click()" :disabled="!activeBatch || batchBusy">
+                Importar .CSV / .TXT
+              </button>
+              <input x-ref="csvFileInput" type="file" accept=".csv,.txt,text/csv,text/plain" style="display:none;" @change="onCsvFileInput($event)">
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <label class="field-label">Upload múltiplo de fotos (até 20 por envio)</label>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <select class="select select-sm" style="width:auto;" x-model="batchKind" aria-label="Tipo das fotos em lote">
+                <option value="unknown">Tipo: Automático</option>
+                <option value="cover">Tipo: Capa</option>
+                <option value="back_cover">Tipo: Contracapa</option>
+                <option value="cip">Tipo: Ficha CIP</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-primary" @click="$refs.multiPhotosInput.click()" :disabled="!activeBatch || batchBusy">
+                Selecionar fotos
+              </button>
+              <input x-ref="multiPhotosInput" type="file" multiple accept="image/*" style="display:none;" @change="onMultiPhotosInput($event)">
+            </div>
+
+            <div style="padding:10px; background:var(--bg-canvas); border:1px solid var(--border); border-radius:var(--radius);">
+              <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
+                <span>Progresso do lote ativo</span>
+                <strong class="mono" x-text="batchProgress.done + '/' + batchProgress.total + ' (' + batchProgress.pct + '%)'"></strong>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" :style="'width:' + batchProgress.pct + '%'"></div>
+              </div>
+              <div style="font-size:11.5px; color:var(--ink-muted); margin-top:5px;" x-text="batchProgress.pending > 0 ? batchProgress.pending + ' item(ns) na fila em tempo real...' : 'Todos os itens do lote foram processados.'"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       Workspace Principal (Fila à Esquerda + Editor à Direita)
+       ====================================================================== -->
+  <main class="workspace-split">
+
+    <!-- Coluna Esquerda: Fila do Lote -->
+    <aside class="queue-pane" aria-label="Fila do Lote">
+      <div class="queue-header">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+          <strong style="font-size:13px;">Fila do Lote (<span x-text="queueCounts.all"></span>)</strong>
+          <button type="button" class="btn btn-xs btn-ghost" @click="activeBatchId && loadItems(activeBatchId, true)" :disabled="loadingItems">
+            Atualizar
+          </button>
+        </div>
+
+        <input
+          type="search"
+          class="input input-sm"
+          x-model="queueSearch"
+          placeholder="Filtrar por título, autor ou ISBN..."
+          aria-label="Filtrar itens da fila"
+        >
+
+        <div class="filter-pills">
+          <button type="button" class="filter-pill" :class="{ active: queueFilter === 'all' }" @click="queueFilter = 'all'">
+            Todos (<span x-text="queueCounts.all"></span>)
+          </button>
+          <button type="button" class="filter-pill" :class="{ active: queueFilter === 'review' }" @click="queueFilter = 'review'">
+            Em Revisão (<span x-text="queueCounts.review"></span>)
+          </button>
+          <button type="button" class="filter-pill" :class="{ active: queueFilter === 'approved' }" @click="queueFilter = 'approved'">
+            Aprovados (<span x-text="queueCounts.approved"></span>)
+          </button>
+          <button type="button" class="filter-pill" :class="{ active: queueFilter === 'error' }" @click="queueFilter = 'error'">
+            Erros (<span x-text="queueCounts.error"></span>)
+          </button>
+          <button type="button" class="filter-pill" :class="{ active: queueFilter === 'exported' }" @click="queueFilter = 'exported'">
+            Exportados (<span x-text="queueCounts.exported"></span>)
+          </button>
+        </div>
+      </div>
+
+      <div class="queue-list">
+        <template x-if="filteredItems.length === 0">
+          <div style="padding:28px 14px; text-align:center; color:var(--ink-muted); font-size:13px;">
+            Nenhum livro nesta visualização.<br>
+            Bipe um ISBN acima ou envie uma foto pelo celular.
+          </div>
+        </template>
+
+        <template x-for="item in filteredItems" :key="item.id">
+          <div
+            class="queue-card"
+            :class="{ selected: item.id === selectedItemId }"
+            role="button"
+            tabindex="0"
+            @click="selectItem(item.id)"
+            @keydown.enter="selectItem(item.id)"
+          >
+            <div class="queue-cover">
+              <template x-if="itemCover(item)">
+                <img :src="itemCover(item)" alt="" loading="lazy">
+              </template>
+              <template x-if="!itemCover(item)">
+                <span x-text="(itemTitle(item)[0] || '#').toUpperCase()"></span>
+              </template>
+            </div>
+
+            <div style="min-width:0;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:4px;">
+                <div class="queue-title" x-text="itemTitle(item)"></div>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-ghost"
+                  style="padding:1px 5px; color:var(--ink-muted);"
+                  title="Remover item"
+                  @click="deleteItem(item.id, $event)"
+                >×</button>
+              </div>
+
+              <div class="queue-meta">
+                <span class="mono" x-show="itemIsbn(item)" x-text="itemIsbn(item)"></span>
+                <span class="mono" x-text="'#' + item.id"></span>
+              </div>
+
+              <div class="queue-badges">
+                <span class="badge" :class="statusClass(item.status)">
+                  <span class="spinner" style="width:10px;height:10px;border-width:1.5px;" x-show="item.status === 'pending'"></span>
+                  <span x-text="statusLabel(item.status)"></span>
+                </span>
+                <span class="badge badge-warning" x-show="itemAiCount(item) > 0" x-text="'IA: ' + itemAiCount(item)"></span>
+                <span class="badge badge-danger" x-show="itemValidation(item).errors > 0" x-text="itemValidation(item).errors + ' erro(s)'"></span>
+                <span class="badge badge-warning" x-show="itemValidation(item).warnings > 0" x-text="itemValidation(item).warnings + ' aviso(s)'"></span>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </aside>
+
+    <!-- Coluna Direita: Editor Dual, Desambiguação e Validação -->
+    <section class="editor-pane" aria-label="Área de Revisão e Edição">
+
+      <!-- Estado vazio -->
+      <template x-if="!selectedItem">
+        <div class="empty-state">
+          <h2>Pronto para catalogar</h2>
+          <p>
+            Escaneie um código de barras ISBN com o leitor USB, envie fotos pela webcam/celular ou selecione um item na fila à esquerda para revisar e editar o registro MARC21.
+          </p>
+        </div>
+      </template>
+
+      <!-- Estado Pendente -->
+      <template x-if="selectedItem && selectedItem.status === 'pending'">
+        <div class="empty-state">
+          <div style="margin-bottom:12px;"><span class="spinner" style="width:28px;height:28px;border-width:3px;color:var(--accent);"></span></div>
+          <h2 x-text="itemTitle(selectedItem)"></h2>
+          <p>Consultando fontes bibliográficas (BN Brasil, LoC, BrasilAPI, Google Books, Open Library) e normalizando MARC21...</p>
+        </div>
+      </template>
+
+      <!-- Estado Erro -->
+      <template x-if="selectedItem && selectedItem.status === 'error'">
+        <div class="card" style="border-color:var(--danger-border);">
+          <div class="card-header" style="background:var(--danger-bg);">
+            <h2 class="card-title" style="color:var(--danger);">Falha na captura #<span x-text="selectedItem.id"></span></h2>
+            <button type="button" class="btn btn-sm btn-danger" @click="deleteItem(selectedItem.id)">Remover item</button>
+          </div>
+          <div class="card-body">
+            <p style="margin:0 0 8px; font-weight:600;" x-text="selectedItem.error || 'Não foi possível catalogar este item.'"></p>
+            <p style="margin:0; font-size:12.5px; color:var(--ink-secondary);">
+              Consulta registrada: <code class="mono" x-text="JSON.stringify(selectedItem.query)"></code>
+            </p>
+          </div>
+        </div>
+      </template>
+
+      <!-- Registro Editável -->
+      <template x-if="selectedItem && selectedItem.result">
+        <div style="display:flex; flex-direction:column; gap:14px;">
+
+          <!-- Cabeçalho e Barra de Ações do Registro -->
+          <div class="card">
+            <div class="card-body">
+              <div class="record-hero">
+                <div class="record-hero-left">
+                  <div class="record-cover-lg">
+                    <template x-if="selectedItem.result.cover_url">
+                      <img :src="selectedItem.result.cover_url" alt="Capa do livro">
+                    </template>
+                    <template x-if="!selectedItem.result.cover_url">
+                      <span x-text="(selectedItem.result.book.title[0] || 'M').toUpperCase()"></span>
+                    </template>
+                  </div>
+
+                  <div style="min-width:0; flex:1;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                      <span class="badge" :class="statusClass(selectedItem.status)" x-text="statusLabel(selectedItem.status)"></span>
+                      <span class="badge badge-neutral" x-text="'Base: ' + sourceLabel(selectedItem.result.base_source)"></span>
+                      <span class="badge badge-warning" x-show="selectedItem.result.is_partial">Registro parcial (revisar)</span>
+                      <span class="badge badge-info" x-show="selectedItem.result.alternatives && selectedItem.result.alternatives.length > 0" x-text="selectedItem.result.alternatives.length + ' edição(ões) alternativa(s)'"></span>
+                    </div>
+                    <h1 class="record-heading" x-text="selectedItem.result.book.title"></h1>
+                    <div style="color:var(--ink-secondary); font-size:13px; margin-top:2px;" x-show="selectedItem.result.book.subtitle" x-text="selectedItem.result.book.subtitle"></div>
+                    <div style="color:var(--ink-muted); font-size:12.5px; margin-top:4px; display:flex; gap:10px; flex-wrap:wrap;">
+                      <span x-show="selectedItem.result.book.authors && selectedItem.result.book.authors.length" x-text="selectedItem.result.book.authors.join(' ; ')"></span>
+                      <span class="mono" x-show="selectedItem.result.book.isbns && selectedItem.result.book.isbns.length" x-text="'ISBN ' + selectedItem.result.book.isbns.join(', ')"></span>
+                      <span class="mono" x-show="currentCutter" x-text="'090 $b: ' + currentCutter"></span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Seletor de Norma RDA / AACR2 -->
+                <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
+                  <div style="display:flex; align-items:center; gap:6px;">
+                    <span style="font-size:11.5px; color:var(--ink-muted); font-weight:600;">Norma:</span>
+                    <div class="segmented" role="group" aria-label="Norma de catalogação">
+                      <button type="button" :class="{ active: currentStandard === 'rda' }" :disabled="standardBusy" @click="changeStandard('rda')">RDA</button>
+                      <button type="button" :class="{ active: currentStandard === 'aacr2' }" :disabled="standardBusy" @click="changeStandard('aacr2')">AACR2</button>
+                    </div>
+                  </div>
+                  <span class="badge badge-warning" x-show="editorDirty">Alterações não salvas</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Barra de Ações -->
+            <div class="record-actions-bar">
+              <button
+                type="button"
+                class="btn btn-sm btn-warning"
+                @click="runAiSuggest()"
+                :disabled="aiBusy || editorDirty"
+                title="Preencher lacunas de CDD (082), Assuntos (650) e Resumo (520) com IA"
+              >
+                <span class="spinner" x-show="aiBusy" x-cloak></span>
+                Sugerir lacunas com IA (CDD / 650 / 520)
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-sm"
+                @click="cutterOpen = !cutterOpen"
+                :disabled="editorDirty"
+              >
+                Cutter (090) <span class="mono" x-show="currentCutter" x-text="'· ' + currentCutter"></span>
+              </button>
+
+              <div style="margin-left:auto; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="font-size:12px; color:var(--danger);" x-show="approvalBlocker" x-text="approvalBlocker"></span>
+
+                <template x-if="!confirmingReview">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-success"
+                    @click="approveRecord(false)"
+                    :disabled="Boolean(approvalBlocker) || approveBusy"
+                  >
+                    <span class="spinner" x-show="approveBusy" x-cloak></span>
+                    Aprovar Registro
+                  </button>
+                </template>
+
+                <template x-if="confirmingReview">
+                  <div style="display:flex; align-items:center; gap:6px; background:var(--warning-bg); border:1px solid var(--warning-border); padding:4px 8px; border-radius:var(--radius);">
+                    <span style="font-size:12px; font-weight:600; color:var(--warning);">Confirmar revisão pendente?</span>
+                    <button type="button" class="btn btn-xs btn-success" @click="approveRecord(true)" :disabled="approveBusy">Sim, aprovar</button>
+                    <button type="button" class="btn btn-xs btn-ghost" @click="confirmingReview = false">Cancelar</button>
+                  </div>
+                </template>
+              </div>
+            </div>
+
+            <!-- Assistente Rápido de Cutter (090) -->
+            <div
+              x-show="cutterOpen"
+              x-cloak
+              style="padding:10px 15px; border-top:1px solid var(--border); background:var(--bg-canvas); display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap;"
+            >
+              <div>
+                <label class="field-label" for="cutter-table-select">Tabela Cutter</label>
+                <select id="cutter-table-select" class="select select-sm" x-model="cutterTable">
+                  <option value="pha">PHA (Brasil)</option>
+                  <option value="cutter_sanborn">Cutter-Sanborn</option>
+                </select>
+              </div>
+              <div style="min-width:180px;">
+                <label class="field-label" for="cutter-call-input">Classificação 090 $a (opcional)</label>
+                <input id="cutter-call-input" type="text" class="input input-sm mono" x-model="cutterCallNumber" placeholder="Ex.: 869.3">
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" @click="recalculateCutter()" :disabled="cutterBusy">
+                <span class="spinner" x-show="cutterBusy" x-cloak></span>
+                Recalcular Cutter (090 $b)
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost" @click="cutterOpen = false">Fechar</button>
+            </div>
+          </div>
+
+          <!-- Cartão de Desambiguação de Edições -->
+          <div class="card disambig-card" x-show="selectedItem.result.alternatives && selectedItem.result.alternatives.length > 0" x-cloak>
+            <div class="card-header">
+              <h2 class="card-title" style="color:var(--info);">
+                Desambiguação de Edições (<span x-text="selectedItem.result.alternatives.length"></span> candidata(s))
+              </h2>
+              <button type="button" class="btn btn-xs btn-ghost" @click="disambigOpen = !disambigOpen" x-text="disambigOpen ? 'Ocultar' : 'Mostrar'"></button>
+            </div>
+            <div class="card-body" x-show="disambigOpen">
+              <div class="disambig-grid">
+                <template x-for="(alt, idx) in selectedItem.result.alternatives" :key="idx">
+                  <div class="alt-item">
+                    <div class="alt-top">
+                      <div class="queue-cover">
+                        <template x-if="alt.cover_url">
+                          <img :src="alt.cover_url" alt="" loading="lazy">
+                        </template>
+                        <template x-if="!alt.cover_url">
+                          <span x-text="(alt.book.title[0] || 'E').toUpperCase()"></span>
+                        </template>
+                      </div>
+                      <div style="min-width:0; flex:1;">
+                        <div style="font-weight:700; font-size:13px;" x-text="alt.book.title"></div>
+                        <div style="font-size:12px; color:var(--ink-secondary);" x-show="alt.book.authors && alt.book.authors.length" x-text="alt.book.authors.join('; ')"></div>
+                        <div style="font-size:11.5px; color:var(--ink-muted); margin-top:2px;">
+                          <span x-text="[alt.book.publisher, alt.book.year].filter(Boolean).join(' · ')"></span>
+                        </div>
+                        <div class="mono" style="font-size:11px; color:var(--ink-muted);" x-show="alt.book.isbns && alt.book.isbns.length" x-text="alt.book.isbns.join(', ')"></div>
+                      </div>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:4px;">
+                      <span class="badge-prov" x-text="sourceLabel(alt.source)"></span>
+                      <template x-for="(reason, rIdx) in (alt.reasons || [])" :key="rIdx">
+                        <span class="badge badge-warning" x-text="reason"></span>
+                      </template>
+                    </div>
+
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-primary"
+                      style="margin-top:auto;"
+                      :disabled="editionBusyIdx !== null"
+                      @click="selectEdition(idx)"
+                    >
+                      <span class="spinner" x-show="editionBusyIdx === idx" x-cloak></span>
+                      Selecionar esta edição
+                    </button>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <!-- Painel de Validação MARC21 ao Vivo -->
+          <div
+            class="validation-strip"
+            :class="{
+              'has-errors': selectedValidation.errors > 0,
+              'has-warnings': selectedValidation.errors === 0 && (selectedValidation.warnings > 0 || (selectedItem.result.review_reasons && selectedItem.result.review_reasons.length > 0)),
+              'valid': selectedValidation.errors === 0 && selectedValidation.warnings === 0 && (!selectedItem.result.review_reasons || selectedItem.result.review_reasons.length === 0)
+            }"
+            aria-live="polite"
+          >
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <strong style="font-size:13px;">
+                Validação MARC21 ao Vivo:
+                <span x-show="selectedValidation.errors > 0" style="color:var(--danger);" x-text="selectedValidation.errors + ' erro(s)'"></span>
+                <span x-show="selectedValidation.warnings > 0" style="color:var(--warning); margin-left:6px;" x-text="selectedValidation.warnings + ' aviso(s)'"></span>
+                <span x-show="selectedValidation.errors === 0 && selectedValidation.warnings === 0" style="color:var(--success);">Sem erros estruturais</span>
+              </strong>
+              <span class="badge badge-warning" x-show="selectedItem.result.needs_review">Revisão humana recomendada</span>
+            </div>
+
+            <ul class="issue-list" x-show="selectedValidation.issues.length > 0 || (selectedItem.result.review_reasons && selectedItem.result.review_reasons.length > 0)">
+              <template x-for="(issue, iIdx) in selectedValidation.issues" :key="'iss-' + iIdx">
+                <li class="issue-row">
+                  <span class="badge" :class="issue.severity === 'error' ? 'badge-danger' : 'badge-warning'" x-text="issue.severity === 'error' ? 'ERRO ' + issue.tag : 'AVISO ' + issue.tag"></span>
+                  <span x-text="issue.message"></span>
+                </li>
+              </template>
+              <template x-for="(reason, rIdx) in (selectedItem.result.review_reasons || [])" :key="'rev-' + rIdx">
+                <li class="issue-row">
+                  <span class="badge badge-info">REVISÃO</span>
+                  <span x-text="reason"></span>
+                </li>
+              </template>
+            </ul>
+          </div>
+
+          <!-- Cartão do Editor Dual -->
+          <div class="card">
+            <div class="card-header">
+              <div class="segmented" role="tablist" aria-label="Modo do Editor">
+                <button type="button" role="tab" :class="{ active: editorMode === 'form' }" @click="switchEditorMode('form')">
+                  Formulário Amigável
+                </button>
+                <button type="button" role="tab" :class="{ active: editorMode === 'marc' }" @click="switchEditorMode('marc')">
+                  Tabela MARC21 Técnica
+                </button>
+              </div>
+
+              <div style="display:flex; align-items:center; gap:8px;">
+                <button type="button" class="btn btn-sm btn-ghost" x-show="editorDirty" @click="discardChanges()">Descartar</button>
+                <button type="button" class="btn btn-sm btn-primary" @click="saveActiveEditor()" :disabled="savingEditor">
+                  <span class="spinner" x-show="savingEditor" x-cloak></span>
+                  Salvar alterações (Ctrl+S)
+                </button>
+              </div>
+            </div>
+
+            <!-- MODO 1: Formulário Amigável -->
+            <div class="card-body" x-show="editorMode === 'form'">
+              <form @submit.prevent="saveForm()" @input="markDirty()">
+
+                <div class="form-section-title">Título e Responsabilidade</div>
+                <div class="form-grid">
+                  <div class="form-field col-6" :class="{ 'ai-review': fieldHasAiReview('245', 'a') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Título <span class="field-tag">245 $a</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('245', 'a')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <input type="text" class="input input-sm" x-model="formModel.title" required>
+                  </div>
+
+                  <div class="form-field col-6" :class="{ 'ai-review': fieldHasAiReview('245', 'b') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Subtítulo <span class="field-tag">245 $b</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('245', 'b')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <input type="text" class="input input-sm" x-model="formModel.subtitle">
+                  </div>
+
+                  <div class="form-field col-6" :class="{ 'ai-review': fieldHasAiReview('245', 'c') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Indicação de Responsabilidade <span class="field-tag">245 $c</span></label>
+                    </div>
+                    <input type="text" class="input input-sm" x-model="formModel.responsibility">
+                  </div>
+
+                  <div class="form-field col-6" :class="{ 'ai-review': fieldHasAiReview(['020']) }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">ISBNs (um por linha) <span class="field-tag">020</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('020')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <textarea class="textarea mono" style="min-height:54px;" x-model="formModel.isbnsText"></textarea>
+                  </div>
+
+                  <div class="form-field col-12" :class="{ 'ai-review': fieldHasAiReview(['100', '700']) }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Autores (um por linha — formato Sobrenome, Prenome) <span class="field-tag">100 / 700</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance(['100', '700'])" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <textarea class="textarea" style="min-height:58px;" x-model="formModel.authorsText"></textarea>
+                  </div>
+                </div>
+
+                <div class="form-section-title">Publicação, Edição e Controle</div>
+                <div class="form-grid">
+                  <div class="form-field col-3" :class="{ 'ai-review': fieldHasAiReview('250') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Edição <span class="field-tag">250</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('250')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <input type="text" class="input input-sm" x-model="formModel.edition">
+                  </div>
+
+                  <div class="form-field col-3" :class="{ 'ai-review': fieldHasAiReview(['264', '260'], 'a') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Local <span class="field-tag">264/260 $a</span></label>
+                    </div>
+                    <input type="text" class="input input-sm" x-model="formModel.place">
+                  </div>
+
+                  <div class="form-field col-4" :class="{ 'ai-review': fieldHasAiReview(['264', '260'], 'b') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Editora <span class="field-tag">264/260 $b</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance(['264', '260'])" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <input type="text" class="input input-sm" x-model="formModel.publisher">
+                  </div>
+
+                  <div class="form-field col-2" :class="{ 'ai-review': fieldHasAiReview(['264', '260'], 'c') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Ano <span class="field-tag">$c</span></label>
+                    </div>
+                    <input type="number" min="1" max="9999" class="input input-sm mono" x-model="formModel.year">
+                  </div>
+
+                  <div class="form-field col-3">
+                    <label class="field-label" style="margin:0;">Idioma <span class="field-tag">008 (3 letras)</span></label>
+                    <input type="text" maxlength="3" class="input input-sm mono" x-model="formModel.language" placeholder="por">
+                  </div>
+
+                  <div class="form-field col-3">
+                    <label class="field-label" style="margin:0;">País <span class="field-tag">008 (2-3 letras)</span></label>
+                    <input type="text" maxlength="3" class="input input-sm mono" x-model="formModel.country" placeholder="bl">
+                  </div>
+
+                  <div class="form-field col-6">
+                    <label class="field-label" style="margin:0;">Número de Controle <span class="field-tag">001</span></label>
+                    <input type="text" class="input input-sm mono" x-model="formModel.control_number">
+                  </div>
+                </div>
+
+                <div class="form-section-title">Descrição Física e Série</div>
+                <div class="form-grid">
+                  <div class="form-field col-4" :class="{ 'ai-review': fieldHasAiReview('300') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Extensão <span class="field-tag">300 $a</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('300')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <input type="text" class="input input-sm" x-model="formModel.extent" placeholder="Ex.: 240 páginas">
+                  </div>
+                  <div class="form-field col-2">
+                    <label class="field-label" style="margin:0;">Ilustrações <span class="field-tag">300 $b</span></label>
+                    <input type="text" class="input input-sm" x-model="formModel.illustrations">
+                  </div>
+                  <div class="form-field col-2">
+                    <label class="field-label" style="margin:0;">Dimensões <span class="field-tag">300 $c</span></label>
+                    <input type="text" class="input input-sm" x-model="formModel.dimensions" placeholder="21 cm">
+                  </div>
+                  <div class="form-field col-4" :class="{ 'ai-review': fieldHasAiReview('490') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Série <span class="field-tag">490</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('490')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <input type="text" class="input input-sm" x-model="formModel.series">
+                  </div>
+                </div>
+
+                <div class="form-section-title">Classificação, Assuntos, Resumo e Notas</div>
+                <div class="form-grid">
+                  <div class="form-field col-4" :class="{ 'ai-review': fieldHasAiReview('082') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">CDD <span class="field-tag">082</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('082')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <input type="text" class="input input-sm mono" x-model="formModel.ddc" placeholder="Ex.: 869.3">
+                  </div>
+
+                  <div class="form-field col-4" :class="{ 'ai-review': fieldHasAiReview('080') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">CDU <span class="field-tag">080</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('080')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <input type="text" class="input input-sm mono" x-model="formModel.udc">
+                  </div>
+
+                  <div class="form-field col-4" :class="{ 'ai-review': fieldHasAiReview('090') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Número de Chamada <span class="field-tag">090 $a</span></label>
+                      <span class="badge-prov mono" x-show="currentCutter" x-text="'$b ' + currentCutter"></span>
+                    </div>
+                    <input type="text" class="input input-sm mono" x-model="formModel.call_number">
+                  </div>
+
+                  <div class="form-field col-6" :class="{ 'ai-review': fieldHasAiReview('650') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Assuntos (um por linha) <span class="field-tag">650</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('650')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <textarea class="textarea" x-model="formModel.subjectsText" placeholder="Ex.: Literatura brasileira"></textarea>
+                  </div>
+
+                  <div class="form-field col-6" :class="{ 'ai-review': fieldHasAiReview('520') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Resumo / Sinopse <span class="field-tag">520</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('520')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <textarea class="textarea" x-model="formModel.summary"></textarea>
+                  </div>
+
+                  <div class="form-field col-12" :class="{ 'ai-review': fieldHasAiReview('500') }">
+                    <div class="field-head">
+                      <label class="field-label" style="margin:0;">Notas Gerais (uma por linha) <span class="field-tag">500</span></label>
+                      <span class="prov-row">
+                        <template x-for="(p, idx) in fieldProvenance('500')" :key="idx">
+                          <span class="badge-prov" :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }" x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : sourceLabel(p.source)"></span>
+                        </template>
+                      </span>
+                    </div>
+                    <textarea class="textarea" style="min-height:58px;" x-model="formModel.notesText"></textarea>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <!-- MODO 2: Tabela MARC21 Técnica -->
+            <div class="card-body" x-show="editorMode === 'marc'" x-cloak>
+              <div class="leader-bar">
+                <label class="field-label mono" for="marc-leader-input" style="margin:0; font-weight:700; color:var(--accent);">LDR</label>
+                <input
+                  id="marc-leader-input"
+                  type="text"
+                  maxlength="24"
+                  class="input input-sm leader-input"
+                  x-model="marcLeader"
+                  @input="markDirty()"
+                >
+                <span class="badge mono" :class="marcLeader.length === 24 ? 'badge-success' : 'badge-danger'" x-text="marcLeader.length + '/24 posições'"></span>
+                <span style="font-size:11.5px; color:var(--ink-muted);">
+                  Pos. 09: <code class="mono" x-text="marcLeader[9] === 'a' ? 'a (UTF-8)' : 'espaço'"></code> ·
+                  Pos. 18: <code class="mono" x-text="marcLeader[18] === 'c' ? 'c (RDA)' : (marcLeader[18] === 'a' ? 'a (AACR2)' : marcLeader[18] || ' ')"></code>
+                </span>
+              </div>
+
+              <div class="marc-table-wrap">
+                <table class="marc-table">
+                  <thead>
+                    <tr>
+                      <th style="width:72px;">Tag</th>
+                      <th style="width:46px;">I1</th>
+                      <th style="width:46px;">I2</th>
+                      <th>Conteúdo / Subcampos</th>
+                      <th style="width:155px;">Proveniência</th>
+                      <th style="width:46px;"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <template x-for="(row, rIdx) in marcRows" :key="row.uid">
+                      <tr :class="{ 'ai-review-row': rowHasAiReview(row) }">
+                        <td>
+                          <input
+                            type="text"
+                            maxlength="3"
+                            class="input input-sm marc-tag-input"
+                            x-model="row.tag"
+                            @input="onMarcTagChange(row)"
+                            aria-label="Tag MARC"
+                          >
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            maxlength="1"
+                            class="input input-sm marc-ind-input"
+                            x-show="!row.isControl"
+                            x-model="row.ind1"
+                            @input="markDirty()"
+                            aria-label="Indicador 1"
+                          >
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            maxlength="1"
+                            class="input input-sm marc-ind-input"
+                            x-show="!row.isControl"
+                            x-model="row.ind2"
+                            @input="markDirty()"
+                            aria-label="Indicador 2"
+                          >
+                        </td>
+                        <td>
+                          <template x-if="row.isControl">
+                            <input
+                              type="text"
+                              class="input input-sm mono"
+                              x-model="row.controlValue"
+                              @input="markDirty()"
+                              aria-label="Valor do campo de controle"
+                            >
+                          </template>
+
+                          <template x-if="!row.isControl">
+                            <div class="subfield-list">
+                              <template x-for="(sf, sIdx) in row.subfields" :key="sf.uid">
+                                <div class="subfield-row">
+                                  <span class="subfield-code-wrap">
+                                    $
+                                    <input
+                                      type="text"
+                                      maxlength="1"
+                                      class="subfield-code-input"
+                                      x-model="sf.code"
+                                      @input="markDirty()"
+                                      aria-label="Código do subcampo"
+                                    >
+                                  </span>
+                                  <input
+                                    type="text"
+                                    class="input input-sm mono"
+                                    style="flex:1;"
+                                    x-model="sf.value"
+                                    @input="markDirty()"
+                                    aria-label="Valor do subcampo"
+                                  >
+                                  <button
+                                    type="button"
+                                    class="btn btn-xs btn-ghost"
+                                    title="Remover subcampo"
+                                    @click="removeSubfield(row, sIdx)"
+                                    :disabled="row.subfields.length <= 1"
+                                  >×</button>
+                                </div>
+                              </template>
+                              <div>
+                                <button type="button" class="btn btn-xs btn-ghost" @click="addSubfield(row)">+ Subcampo</button>
+                              </div>
+                            </div>
+                          </template>
+                        </td>
+                        <td>
+                          <div class="prov-row">
+                            <template x-for="(p, pIdx) in rowProvenance(row)" :key="pIdx">
+                              <span
+                                class="badge-prov"
+                                :class="{ 'badge-prov-ai': p.ai_generated && p.needs_review }"
+                                x-text="p.ai_generated && p.needs_review ? 'Sugestão IA — revisar' : (sourceLabel(p.source) + (p.subfield ? ' $' + p.subfield : ''))"
+                              ></span>
+                            </template>
+                          </div>
+                        </td>
+                        <td>
+                          <button type="button" class="btn btn-xs btn-danger" title="Remover campo MARC" @click="removeMarcField(rIdx)">×</button>
+                        </td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+
+              <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center;">
+                <button type="button" class="btn btn-sm" @click="addMarcField()">+ Adicionar Campo MARC</button>
+                <span style="font-size:11.5px; color:var(--ink-muted);">Campos 001–009 são de controle (sem indicadores/subcampos).</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </template>
+
+    </section>
+  </main>
+
+  <!-- ======================================================================
+       Modal: Conectar Celular como Câmera (QR Code)
+       ====================================================================== -->
+  <div class="modal-backdrop" x-show="activeModal === 'qr'" x-cloak @click.self="closeModal()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-qr-title">
+      <div class="modal-header">
+        <h3 id="modal-qr-title">Conectar Celular como Câmera</h3>
+        <button type="button" class="btn btn-xs btn-ghost" @click="closeModal()">Fechar</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:8px 12px; background:var(--bg-canvas); border:1px solid var(--border); border-radius:var(--radius);">
+          <div>
+            <div style="font-size:12px; color:var(--ink-muted);">Lote de destino das capturas do celular:</div>
+            <strong x-text="pairedBatchName()"></strong>
+            <span class="badge badge-warning" style="margin-left:6px;" x-show="pairing && pairing.batch_id !== activeBatchId">
+              Diferente do lote ativo
+            </span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="badge" :class="mobileCount > 0 ? 'badge-success' : 'badge-neutral'" x-text="mobileCount + ' conectado(s)'"></span>
+            <button
+              type="button"
+              class="btn btn-xs btn-primary"
+              x-show="pairing && pairing.batch_id !== activeBatchId"
+              @click="rotatePairing(false)"
+              :disabled="qrBusy"
+            >
+              Sincronizar com lote ativo
+            </button>
+          </div>
+        </div>
+
+        <div class="segmented" style="align-self:flex-start;">
+          <button type="button" :class="{ active: qrTab === 'http' }" @click="qrTab = 'http'">
+            Câmera Nativa (HTTP — Recomendado)
+          </button>
+          <button type="button" :class="{ active: qrTab === 'https' }" @click="qrTab = 'https'">
+            Scanner Contínuo ao Vivo (HTTPS)
+          </button>
+        </div>
+
+        <template x-if="!pairing">
+          <div class="qr-frame">
+            <p style="margin:0; color:var(--ink-secondary);">Nenhum pareamento ativo no momento.</p>
+            <button type="button" class="btn btn-primary" @click="rotatePairing(false)" :disabled="qrBusy || !activeBatchId">
+              Gerar QR Code para este lote
+            </button>
+          </div>
+        </template>
+
+        <template x-if="pairing && qrTab === 'http'">
+          <div class="qr-frame">
+            <img :src="qrHttpUrl" alt="QR Code para Câmera Nativa HTTP">
+            <div style="font-size:13px; text-align:center; max-width:440px;">
+              <strong>Sem aviso de certificado.</strong> Abre a câmera nativa do celular com autofoco máximo — ideal para fotografar capas, contracapas e fichas catalográficas (CIP).
+            </div>
+            <div style="display:flex; gap:6px; width:100%; max-width:520px;">
+              <input type="text" class="input input-sm mono" readonly :value="pairing.http_url">
+              <button type="button" class="btn btn-sm" @click="copyText(pairing.http_url)">Copiar</button>
+            </div>
+            <div style="font-size:11.5px; color:var(--ink-muted);" x-text="'Expira às ' + formatExpiry(pairing.expires_at) + ' · Porta HTTP ' + health.http_port"></div>
+          </div>
+        </template>
+
+        <template x-if="pairing && qrTab === 'https'">
+          <div class="qr-frame">
+            <img :src="qrHttpsUrl" alt="QR Code para Scanner Contínuo HTTPS">
+            <div style="font-size:13px; text-align:center; max-width:460px;">
+              <strong>Ideal para bipar vários ISBNs em sequência.</strong><br>
+              Na primeira vez, toque em <em>Avançado → Continuar</em> no certificado local do seu computador.
+            </div>
+            <div style="display:flex; gap:6px; width:100%; max-width:520px;">
+              <input type="text" class="input input-sm mono" readonly :value="pairing.https_url">
+              <button type="button" class="btn btn-sm" @click="copyText(pairing.https_url)">Copiar</button>
+            </div>
+            <div style="font-size:11.5px; color:var(--ink-muted);" x-text="'Servidor HTTPS ativo na porta ' + health.https_port + ' · Expira às ' + formatExpiry(pairing.expires_at)"></div>
+          </div>
+        </template>
+
+        <div x-show="mobileCount > 0" x-cloak style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding-top:4px;">
+          <span style="font-size:12px; color:var(--ink-secondary); font-weight:600;">Pedir foto ao celular:</span>
+          <button type="button" class="btn btn-xs" @click="sendMobileCaptureRequest('cover')">Capa</button>
+          <button type="button" class="btn btn-xs" @click="sendMobileCaptureRequest('cip')">Ficha CIP</button>
+          <button type="button" class="btn btn-xs" @click="sendMobileCaptureRequest('back_cover')">Contracapa</button>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button type="button" class="btn btn-sm btn-danger" x-show="pairing" @click="revokePairing()" :disabled="qrBusy">
+          Desconectar / Revogar
+        </button>
+        <div style="display:flex; gap:8px; margin-left:auto;">
+          <button type="button" class="btn btn-sm btn-primary" @click="rotatePairing(false)" :disabled="qrBusy || !activeBatchId">
+            <span class="spinner" x-show="qrBusy" x-cloak></span>
+            Renovar QR Code / Token
+          </button>
+          <button type="button" class="btn btn-sm" @click="closeModal()">Concluir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Modal: Exportação por Perfil de ILS
+       ====================================================================== -->
+  <div class="modal-backdrop" x-show="activeModal === 'export'" x-cloak @click.self="closeModal()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-export-title">
+      <div class="modal-header">
+        <h3 id="modal-export-title">Exportar Lote MARC21</h3>
+        <button type="button" class="btn btn-xs btn-ghost" @click="closeModal()">Fechar</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <label class="field-label">Perfil do Sistema de Biblioteca (ILS)</label>
+          <div class="profile-grid">
+            <template x-for="prof in profiles" :key="prof.id">
+              <button
+                type="button"
+                class="profile-card"
+                :class="{ selected: exportOpts.profile === prof.id }"
+                @click="exportOpts.profile = prof.id"
+              >
+                <strong x-text="prof.name"></strong>
+                <span x-text="prof.desc"></span>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="col-6">
+            <label class="field-label" for="exp-format">Formato do arquivo</label>
+            <select id="exp-format" class="select select-sm" x-model="exportOpts.format">
+              <option value="mrc">.mrc — ISO 2709 Binário (padrão ILS)</option>
+              <option value="mrk">.mrk — MarcEdit / MARCMaker (texto UTF-8)</option>
+              <option value="xml">.xml — MARCXML (UTF-8)</option>
+            </select>
+          </div>
+
+          <div class="col-6" x-show="exportOpts.profile === 'pergamum' && exportOpts.format === 'mrc'">
+            <label class="field-label" for="exp-encoding">Codificação Pergamum (.mrc)</label>
+            <select id="exp-encoding" class="select select-sm" x-model="exportOpts.encoding">
+              <option value="utf-8">UTF-8 (recomendado)</option>
+              <option value="marc-8">MARC-8 (ANSEL legado)</option>
+              <option value="latin-1">Latin-1 / ISO-8859-1 (legado)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Seção Koha 952 -->
+        <div
+          x-show="exportOpts.profile === 'koha'"
+          x-cloak
+          style="padding:12px; background:var(--accent-soft); border:1px solid var(--accent-border); border-radius:var(--radius);"
+        >
+          <div style="font-weight:700; font-size:12.5px; color:var(--accent); margin-bottom:8px;">
+            Exemplar Koha (Campo 952)
+          </div>
+          <div class="form-grid">
+            <div class="col-6">
+              <label class="field-label" for="exp-koha-branch">Código da Biblioteca (952 $a / $b)</label>
+              <input id="exp-koha-branch" type="text" class="input input-sm mono" x-model="exportOpts.koha_branch" placeholder="Ex.: CENTRAL">
+            </div>
+            <div class="col-6">
+              <label class="field-label" for="exp-koha-type">Tipo de Exemplar (952 $y)</label>
+              <input id="exp-koha-type" type="text" class="input input-sm mono" x-model="exportOpts.koha_item_type" placeholder="Ex.: LIVRO">
+            </div>
+          </div>
+          <div style="font-size:11.5px; color:var(--ink-secondary); margin-top:6px;">
+            O número de chamada (<code class="mono">090 $a $b</code>) é copiado automaticamente para <code class="mono">952 $o</code> quando presente.
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:8px; padding:10px 12px; background:var(--bg-canvas); border:1px solid var(--border); border-radius:var(--radius);">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+            <input type="checkbox" x-model="exportOpts.only_approved">
+            <span>Exportar apenas registros <strong>aprovados ainda não exportados</strong></span>
+          </label>
+          <div style="font-size:12px; color:var(--ink-secondary);">
+            Registros aptos neste lote: <strong x-text="exportEligibleItems.length"></strong> ·
+            Agência <code class="mono">040 $a</code>: <strong class="mono" x-text="settings.agency || 'não definida'"></strong> ·
+            Norma padrão de novas capturas: <strong x-text="(settings.standard || 'rda').toUpperCase()"></strong>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm" @click="closeModal()">Cancelar</button>
+        <button
+          type="button"
+          class="btn btn-sm btn-success"
+          @click="runExport()"
+          :disabled="exportBusy || exportEligibleItems.length === 0"
+        >
+          <span class="spinner" x-show="exportBusy" x-cloak></span>
+          Exportar e Baixar (<span x-text="exportEligibleItems.length"></span>)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Modal: Configurações
+       ====================================================================== -->
+  <div class="modal-backdrop" x-show="activeModal === 'settings'" x-cloak @click.self="closeModal()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+      <div class="modal-header">
+        <h3 id="modal-settings-title">Configurações do AutoMARC 2.0</h3>
+        <button type="button" class="btn btn-xs btn-ghost" @click="closeModal()">Fechar</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-section-title">Catalogação e Exportação Padrão</div>
+        <div class="form-grid">
+          <div class="col-4">
+            <label class="field-label">Sigla da Instituição (040 $a)</label>
+            <input type="text" class="input input-sm mono" x-model="settingsDraft.agency" placeholder="Ex.: BR-RjBN">
+          </div>
+          <div class="col-4">
+            <label class="field-label">Idioma padrão (008)</label>
+            <input type="text" maxlength="3" class="input input-sm mono" x-model="settingsDraft.language">
+          </div>
+          <div class="col-4">
+            <label class="field-label">País padrão (008)</label>
+            <input type="text" maxlength="3" class="input input-sm mono" x-model="settingsDraft.country">
+          </div>
+          <div class="col-4">
+            <label class="field-label">Tabela Cutter</label>
+            <select class="select select-sm" x-model="settingsDraft.cutter_table">
+              <option value="pha">PHA</option>
+              <option value="cutter_sanborn">Cutter-Sanborn</option>
+            </select>
+          </div>
+          <div class="col-4">
+            <label class="field-label">Norma de novas capturas</label>
+            <select class="select select-sm" x-model="settingsDraft.standard">
+              <option value="rda">RDA</option>
+              <option value="aacr2">AACR2</option>
+            </select>
+          </div>
+          <div class="col-4">
+            <label class="field-label">Perfil ILS padrão</label>
+            <select class="select select-sm" x-model="settingsDraft.export_profile">
+              <option value="neutral">Padrão Neutro</option>
+              <option value="koha">Koha</option>
+              <option value="biblivre">Biblivre 5</option>
+              <option value="pergamum">Pergamum</option>
+              <option value="sophia">Sophia Biblioteca</option>
+            </select>
+          </div>
+          <div class="col-4">
+            <label class="field-label">Encoding Pergamum (.mrc)</label>
+            <select class="select select-sm" x-model="settingsDraft.pergamum_encoding">
+              <option value="utf-8">UTF-8</option>
+              <option value="marc-8">MARC-8</option>
+              <option value="latin-1">Latin-1</option>
+            </select>
+          </div>
+          <div class="col-4">
+            <label class="field-label">Koha Biblioteca (952 $a/$b)</label>
+            <input type="text" class="input input-sm mono" x-model="settingsDraft.koha_branch" placeholder="CENTRAL">
+          </div>
+          <div class="col-4">
+            <label class="field-label">Koha Tipo Exemplar (952 $y)</label>
+            <input type="text" class="input input-sm mono" x-model="settingsDraft.koha_item_type" placeholder="LIVRO">
+          </div>
+        </div>
+
+        <div class="form-section-title">Inteligência Artificial e Visão Computacional</div>
+        <div class="form-grid">
+          <div class="col-4">
+            <label class="field-label">Provedor de IA</label>
+            <select class="select select-sm" x-model="settingsDraft.ai_provider">
+              <option value="disabled">Desativado</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="openai">OpenAI</option>
+              <option value="ollama">Ollama (Local)</option>
+            </select>
+          </div>
+          <div class="col-4">
+            <label class="field-label">Modelo</label>
+            <input type="text" class="input input-sm mono" x-model="settingsDraft.ai_model" placeholder="Padrão do provedor">
+          </div>
+          <div class="col-4">
+            <label class="field-label">Timeout IA (segundos)</label>
+            <input type="number" min="1" step="1" class="input input-sm mono" x-model="settingsDraft.ai_timeout">
+          </div>
+
+          <div class="col-12">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+              <label class="field-label" style="margin:0;">Chave de API (válida nesta sessão)</label>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span class="badge badge-success" x-show="settings.ai_api_key && !settingsClearKey">Chave salva</span>
+                <button type="button" class="btn btn-xs btn-ghost" x-show="settings.ai_api_key && !settingsClearKey" @click="settingsClearKey = true">Limpar chave</button>
+                <span class="badge badge-warning" x-show="settingsClearKey">Será removida ao salvar</span>
+              </div>
+            </div>
+            <input
+              type="password"
+              class="input input-sm mono"
+              x-model="settingsApiKeyInput"
+              autocomplete="new-password"
+              :placeholder="settings.ai_api_key && !settingsClearKey ? '•••••••••• (deixe em branco para manter a chave atual)' : 'Cole a chave de API do provedor selecionado'"
+            >
+          </div>
+
+          <div class="col-4">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-top:6px;">
+              <input type="checkbox" x-model="settingsDraft.vision_ocr_enabled">
+              <span>OCR local ativado</span>
+            </label>
+          </div>
+          <div class="col-4">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-top:6px;">
+              <input type="checkbox" x-model="settingsDraft.vision_vlm_enabled">
+              <span>Visão IA (VLM) em fotos</span>
+            </label>
+          </div>
+          <div class="col-4">
+            <label class="field-label">Confiança mínima OCR (0–1)</label>
+            <input type="number" min="0" max="1" step="0.05" class="input input-sm mono" x-model="settingsDraft.vision_ocr_min_confidence">
+          </div>
+        </div>
+
+        <div class="form-section-title">Cache e Fontes</div>
+        <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+          <div style="min-width:180px;">
+            <label class="field-label">TTL do cache local (segundos)</label>
+            <input type="number" min="0" step="60" class="input input-sm mono" x-model="settingsDraft.cache_ttl">
+          </div>
+          <button type="button" class="btn btn-sm" @click="purgeCache()" :disabled="purgeBusy">
+            <span class="spinner" x-show="purgeBusy" x-cloak></span>
+            Limpar cache expirado
+          </button>
+        </div>
+        <div style="font-size:11.5px; color:var(--ink-muted);">
+          Parâmetros de rede e servidores externos (<code class="mono">AUTOMARC_BN_BRASIL_Z3950_*</code>, <code class="mono">AUTOMARC_AI_BASE_URL</code>, portas HTTP/HTTPS e IP LAN) são configurados no arquivo <code class="mono">.env</code> por segurança.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm" @click="closeModal()">Cancelar</button>
+        <button type="button" class="btn btn-sm btn-primary" @click="saveSettings()" :disabled="settingsBusy">
+          <span class="spinner" x-show="settingsBusy" x-cloak></span>
+          Salvar Configurações
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Modal: Criar / Renomear / Excluir Lote
+       ====================================================================== -->
+  <div
+    class="modal-backdrop"
+    x-show="['batch_create', 'batch_rename', 'batch_delete'].includes(activeModal)"
+    x-cloak
+    @click.self="closeModal()"
+  >
+    <div class="modal modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 x-text="activeModal === 'batch_create' ? 'Novo Lote' : (activeModal === 'batch_rename' ? 'Renomear Lote' : 'Excluir Lote')"></h3>
+        <button type="button" class="btn btn-xs btn-ghost" @click="closeModal()">Fechar</button>
+      </div>
+      <form @submit.prevent="submitBatchModal()">
+        <div class="modal-body">
+          <template x-if="activeModal !== 'batch_delete'">
+            <div>
+              <label class="field-label" for="batch-modal-name">Nome do lote</label>
+              <input id="batch-modal-name" type="text" class="input" x-model="batchModalName" placeholder="Ex.: Aquisições Dezembro 2026" required>
+            </div>
+          </template>
+          <template x-if="activeModal === 'batch_delete'">
+            <p style="margin:0;">
+              Excluir permanentemente o lote <strong x-text="activeBatch ? activeBatch.name : ''"></strong> e todos os seus registros? O pareamento do celular neste lote também será encerrado.
+            </p>
+          </template>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm" @click="closeModal()">Cancelar</button>
+          <button
+            type="submit"
+            class="btn btn-sm"
+            :class="activeModal === 'batch_delete' ? 'btn-danger-solid' : 'btn-primary'"
+            :disabled="batchModalBusy"
+            x-text="activeModal === 'batch_delete' ? 'Excluir Lote' : 'Salvar'"
+          ></button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Modal: Confirmar Encerramento do AutoMARC
+       ====================================================================== -->
+  <div class="modal-backdrop" x-show="activeModal === 'shutdown'" x-cloak @click.self="closeModal()">
+    <div class="modal modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Encerrar AutoMARC 2.0</h3>
+        <button type="button" class="btn btn-xs btn-ghost" @click="closeModal()">Fechar</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0;">
+          Deseja encerrar o servidor local do AutoMARC (HTTP e HTTPS)? Todos os registros salvos permanecem guardados no banco local.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm" @click="closeModal()">Cancelar</button>
+        <button type="button" class="btn btn-sm btn-danger-solid" @click="confirmShutdown()" :disabled="shutdownBusy">
+          <span class="spinner" x-show="shutdownBusy" x-cloak></span>
+          Sim, encerrar servidor
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stack de Notificações Toast -->
+  <div class="toast-stack" aria-live="polite">
+    <template x-for="toast in toasts" :key="toast.id">
+      <div class="toast" :class="toast.tone">
+        <span x-text="toast.message"></span>
+        <button type="button" class="btn btn-xs btn-ghost" style="color:#fff;" @click="toasts = toasts.filter(t => t.id !== toast.id)">×</button>
+      </div>
+    </template>
+  </div>
+
+</div>
+</body>
+</html>

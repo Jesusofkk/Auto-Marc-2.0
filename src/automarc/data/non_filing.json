@@ -1,0 +1,8 @@
+{
+  "por": ["o", "a", "os", "as", "um", "uma", "uns", "umas"],
+  "eng": ["a", "an", "the"],
+  "spa": ["el", "la", "los", "las", "un", "una", "unos", "unas"],
+  "fre": ["le", "la", "les", "un", "une", "des", "l'"],
+  "ita": ["il", "lo", "la", "i", "gli", "le", "un", "uno", "una", "l'", "un'"],
+  "ger": ["der", "die", "das", "ein", "eine"]
+}

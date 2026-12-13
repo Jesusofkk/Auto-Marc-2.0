@@ -1,0 +1,1 @@
+"""Câmera na rede local."""

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AutoMARC 2.0 — Scanner Contínuo ao Vivo</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/css/automarc.css">
+  <script src="/static/vendor/zxing-browser.min.js" defer></script>
+  <script src="/static/js/api.js" defer></script>
+  <script src="/static/js/mobile-live.js" defer></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
+</head>
+<body class="live-body" x-data="automarcMobileLive()">
+
+  <!-- Viewfinder Tela Cheia -->
+  <video x-ref="liveVideo" class="live-video" playsinline muted autoplay></video>
+
+  <!-- Sobreposição de Controles do Scanner -->
+  <div class="live-overlay" x-show="!expired && !fallbackReason">
+
+    <!-- Barra Superior -->
+    <div class="live-topbar">
+      <div class="live-pill">
+        <span class="dot" :class="connected ? 'dot-online' : 'dot-warn'"></span>
+        <span x-text="connected ? ('Lote #' + (batchId || '?') + ' • Ao vivo') : 'Conectando...'"></span>
+      </div>
+
+      <div style="display:flex; gap:6px;">
+        <button
+          type="button"
+          class="live-pill"
+          x-show="torchSupported"
+          x-cloak
+          @click="toggleTorch()"
+          x-text="torchOn ? 'Lanterna: ON' : 'Lanterna'"
+        ></button>
+        <button
+          type="button"
+          class="live-pill"
+          @click="soundOn = !soundOn"
+          x-text="soundOn ? 'Som: ON' : 'Som: OFF'"
+        ></button>
+        <button
+          type="button"
+          class="live-pill"
+          @click="showHistory = !showHistory"
+          x-text="'Envios (' + history.length + ')'"
+        ></button>
+      </div>
+    </div>
+
+    <!-- Mira Central EAN-13 / ISBN -->
+    <div class="live-reticle-zone">
+      <div class="live-reticle" :class="{ scanned: scannedFlash }">
+        <div class="live-laser"></div>
+      </div>
+      <div class="live-pill" style="font-weight:500;">
+        Aponte para o código de barras ISBN (978 / 979)
+      </div>
+
+      <div
+        class="live-toast"
+        :class="{ error: banner && banner.isError }"
+        x-show="banner"
+        x-cloak
+        x-text="banner ? banner.text : ''"
+      ></div>
+    </div>
+
+    <!-- Controles Inferiores (Foto de Capa/Ficha sem sair da câmera) -->
+    <div class="live-bottom">
+      <!-- Gaveta rápida de envios -->
+      <div
+        x-show="showHistory"
+        x-cloak
+        style="max-height:170px; overflow-y:auto; background:rgba(16,18,19,0.88); border:1px solid rgba(255,255,255,0.2); border-radius:var(--radius-lg); padding:10px; display:flex; flex-direction:column; gap:6px;"
+      >
+        <template x-if="history.length === 0">
+          <div style="font-size:12.5px; color:#cbd5e1; text-align:center;">Nenhum livro enviado ainda.</div>
+        </template>
+        <template x-for="item in history" :key="item.uid">
+          <div style="display:flex; justify-content:space-between; gap:8px; font-size:12.5px; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:4px;">
+            <span class="mono" x-text="item.label"></span>
+            <span style="color:#86efac;" x-text="item.status"></span>
+          </div>
+        </template>
+      </div>
+
+      <div class="live-kind-strip">
+        <template x-for="k in kinds" :key="k.id">
+          <button
+            type="button"
+            class="live-kind-chip"
+            :class="{ active: kind === k.id }"
+            @click="kind = k.id"
+            x-text="k.label"
+          ></button>
+        </template>
+      </div>
+
+      <div class="live-controls">
+        <button
+          type="button"
+          class="live-snap-btn"
+          @click="snapPhoto()"
+          :disabled="!cameraReady || capturingPhoto"
+        >
+          <span class="spinner" x-show="capturingPhoto" x-cloak></span>
+          <span x-text="capturingPhoto ? 'Enviando...' : 'Fotografar Capa / Ficha (' + kindLabel(kind) + ')'"></span>
+        </button>
+        <a :href="nativeFallbackHref" class="live-pill" style="text-decoration:none; min-height:54px; border-radius:var(--radius-lg);">
+          Modo Nativo
+        </a>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Fallback: Expirado ou Câmera indisponível / HTTP -->
+  <div class="live-fallback" x-show="expired || Boolean(fallbackReason)" x-cloak>
+    <div class="brand-mark" style="width:44px;height:44px;font-size:16px;">M21</div>
+    <h1 style="font-family:var(--font-serif); margin:0; font-size:21px;" x-text="expired ? 'Pareamento expirado' : 'Scanner ao vivo indisponível'"></h1>
+    <p
+      style="margin:0; max-width:360px; color:var(--ink-secondary); font-size:14px;"
+      x-text="expired ? 'Escaneie um novo QR Code no computador (Conectar Celular) para continuar catalogando.' : fallbackReason"
+    ></p>
+    <a
+      x-show="!expired"
+      :href="nativeFallbackHref"
+      class="btn btn-primary"
+      style="min-height:48px; padding:0 22px; font-size:15px; text-decoration:none;"
+    >
+      Abrir Modo Câmera Nativa (/mobile)
+    </a>
+  </div>
+
+</body>
+</html>

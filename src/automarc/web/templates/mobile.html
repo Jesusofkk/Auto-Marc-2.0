@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AutoMARC 2.0 — Câmera Nativa</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/css/automarc.css">
+  <script src="/static/js/api.js" defer></script>
+  <script src="/static/js/mobile.js" defer></script>
+  <script src="/static/vendor/alpine.min.js" defer></script>
+</head>
+<body class="mobile-body" x-data="automarcMobile()">
+
+  <header class="mobile-header">
+    <div style="display:flex; align-items:center; gap:8px;">
+      <div class="brand-mark" style="width:28px;height:28px;font-size:11px;">M21</div>
+      <div>
+        <div style="font-family:var(--font-serif); font-weight:700; font-size:15px; line-height:1.1;">AutoMARC Mobile</div>
+        <div style="font-size:11px; color:var(--ink-muted);">Modo Câmera Nativa</div>
+      </div>
+    </div>
+
+    <span class="badge" :class="expired ? 'badge-danger' : (connected ? 'badge-success' : 'badge-warning')">
+      <span class="dot" :class="expired ? 'dot-offline' : (connected ? 'dot-online' : 'dot-warn')"></span>
+      <span x-text="expired ? 'Expirado' : (connected ? ('Conectado • Lote #' + (batchId || '?')) : 'Conectando...')"></span>
+    </span>
+  </header>
+
+  <main class="mobile-main">
+
+    <!-- Aviso de Pareamento Expirado / Ausente -->
+    <div class="card" x-show="expired" x-cloak style="border-color:var(--danger-border); background:var(--danger-bg);">
+      <div class="card-body">
+        <strong style="color:var(--danger); display:block; margin-bottom:4px;">Pareamento inválido ou expirado</strong>
+        <p style="margin:0; font-size:13.5px; color:var(--ink);">
+          No computador, abra <strong>Conectar Celular (QR Code)</strong> e escaneie o novo QR Code para reconectar ao lote ativo.
+        </p>
+      </div>
+    </div>
+
+    <!-- Pedido de captura disparado pelo PC -->
+    <div class="card" x-show="pcRequestKind && !expired" x-cloak style="border-color:var(--warning-border); background:var(--warning-bg);">
+      <div class="card-body" style="padding:12px 14px;">
+        <strong style="color:var(--warning);">PC solicitou foto: <span x-text="kindLabel(pcRequestKind)"></span></strong>
+        <div style="font-size:12.5px; color:var(--ink-secondary);">Toque no botão abaixo para fotografar agora.</div>
+      </div>
+    </div>
+
+    <!-- Feedback instantâneo -->
+    <div
+      x-show="feedback"
+      x-cloak
+      class="badge"
+      style="padding:10px 14px; border-radius:var(--radius); font-size:13.5px; justify-content:center; white-space:normal; text-align:center;"
+      :class="feedback && feedback.tone === 'danger' ? 'badge-danger' : (feedback && feedback.tone === 'warning' ? 'badge-warning' : 'badge-success')"
+      x-text="feedback ? feedback.text : ''"
+    ></div>
+
+    <!-- Seletor de Tipo de Foto -->
+    <section x-show="!expired">
+      <div class="field-label" style="margin-bottom:6px;">Tipo de captura</div>
+      <div class="kind-grid">
+        <template x-for="k in kinds" :key="k.id">
+          <button
+            type="button"
+            class="kind-btn"
+            :class="{ active: kind === k.id }"
+            @click="kind = k.id"
+            x-text="k.label"
+          ></button>
+        </template>
+      </div>
+    </section>
+
+    <!-- Botão Principal Gigante (Câmera Nativa) -->
+    <section x-show="!expired">
+      <input
+        x-ref="cameraInput"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        style="display:none;"
+        @change="onFileSelected($event)"
+      >
+      <button
+        type="button"
+        class="mobile-capture-cta"
+        @click="$refs.cameraInput.click()"
+        :disabled="uploading"
+      >
+        <span class="spinner" style="width:22px;height:22px;border-width:3px;" x-show="uploading" x-cloak></span>
+        <span x-text="uploading ? 'Enviando foto para o PC...' : 'Fotografar Livro (' + kindLabel(kind) + ')'"></span>
+        <small>Abre a câmera nativa do celular e envia automaticamente</small>
+      </button>
+    </section>
+
+    <!-- Campo Rápido de ISBN Manual -->
+    <section class="card" x-show="!expired">
+      <div class="card-body">
+        <label class="field-label" for="mobile-isbn-input">Digitar ISBN manualmente (opcional)</label>
+        <form style="display:flex; gap:8px;" @submit.prevent="submitIsbn()">
+          <input
+            id="mobile-isbn-input"
+            type="text"
+            inputmode="numeric"
+            class="input mono"
+            x-model="isbnInput"
+            placeholder="978..."
+            autocomplete="off"
+          >
+          <button type="submit" class="btn btn-primary" style="min-height:42px; padding:0 16px;" :disabled="isbnBusy || !isbnInput.trim()">
+            <span class="spinner" x-show="isbnBusy" x-cloak></span>
+            Enviar
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Lista dos Últimos Envios -->
+    <section>
+      <div class="field-label" style="margin-bottom:6px;">Últimos envios desta sessão (<span x-text="history.length"></span>)</div>
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <template x-if="history.length === 0">
+          <div class="mobile-feed-item" style="justify-content:center; color:var(--ink-muted); font-size:13px;">
+            Nenhum livro enviado ainda.
+          </div>
+        </template>
+        <template x-for="item in history" :key="item.uid">
+          <div class="mobile-feed-item">
+            <div style="min-width:0;">
+              <div style="font-weight:600; font-size:13.5px;" x-text="item.label"></div>
+              <div class="mono" style="font-size:11.5px; color:var(--ink-muted);" x-text="item.time"></div>
+            </div>
+            <span class="badge" :class="item.tone" x-text="item.status"></span>
+          </div>
+        </template>
+      </div>
+    </section>
+
+  </main>
+</body>
+</html>
