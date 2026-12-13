@@ -1,6 +1,6 @@
 # AutoMARC 2.0
 
-Catalogar pilhas de livros digitando cada subcampo MARC21 na mão consome tempo demais — e fica ainda pior quando um livro chega sem código de barras ou só com a capa e a ficha catalográfica na mão.
+Catalogar pilhas de livros digitando cada subcampo MARC21 na mão consome tempo demais e fica ainda pior quando um livro chega sem código de barras ou só com a capa e a ficha catalográfica na mão.
 
 O **AutoMARC 2.0** é uma aplicação web local feita em Python para ajudar bibliotecários e catalogadores nessa rotina. Você bipa o ISBN no computador, sobe uma lista em CSV ou usa a câmera do próprio celular pelo Wi-Fi para fotografar códigos de barras, capas e fichas catalográficas. O programa consulta bases MARC21 e APIs bibliográficas em paralelo, cruza os dados mostrando de onde veio cada campo, deixa você revisar tudo num editor próprio e exporta o lote pronto para importar no **Koha**, **Biblivre 5**, **Pergamum** ou **Sophia Biblioteca**.
 
