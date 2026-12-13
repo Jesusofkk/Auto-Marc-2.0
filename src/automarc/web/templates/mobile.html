@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>AutoMARC 2.0 — Câmera Nativa</title>
+  <title>AutoMARC 2.0 — Câmera nativa</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/css/automarc.css">
   <script src="/static/js/api.js" defer></script>
@@ -14,16 +14,20 @@
 
   <header class="mobile-header">
     <div style="display:flex; align-items:center; gap:8px;">
-      <div class="brand-mark" style="width:28px;height:28px;font-size:11px;">M21</div>
-      <div>
-        <div style="font-family:var(--font-serif); font-weight:700; font-size:15px; line-height:1.1;">AutoMARC Mobile</div>
-        <div style="font-size:11px; color:var(--ink-muted);">Modo Câmera Nativa</div>
-      </div>
+      <span class="brand-glyph" aria-hidden="true">
+        <svg class="ico" style="width:20px;height:20px;" viewBox="0 0 24 24">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          <path d="M9 7h7"/>
+          <path d="M9 11h5"/>
+        </svg>
+      </span>
+      <span class="brand-title">AutoMARC</span>
     </div>
 
-    <span class="badge" :class="expired ? 'badge-danger' : (connected ? 'badge-success' : 'badge-warning')">
-      <span class="dot" :class="expired ? 'dot-offline' : (connected ? 'dot-online' : 'dot-warn')"></span>
-      <span x-text="expired ? 'Expirado' : (connected ? ('Conectado • Lote #' + (batchId || '?')) : 'Conectando...')"></span>
+    <span class="status-inline" :class="expired ? 'status-error' : (connected ? 'status-approved' : '')">
+      <span class="dot" :class="expired ? 'dot-error' : (connected ? 'dot-online' : 'dot-warn')"></span>
+      <span class="tabular" x-text="expired ? 'Expirado' : (connected ? ('Lote #' + (batchId || '?')) : 'Conectando')"></span>
     </span>
   </header>
 
@@ -32,18 +36,20 @@
     <!-- Aviso de Pareamento Expirado / Ausente -->
     <div class="card" x-show="expired" x-cloak style="border-color:var(--danger-border); background:var(--danger-bg);">
       <div class="card-body">
-        <strong style="color:var(--danger); display:block; margin-bottom:4px;">Pareamento inválido ou expirado</strong>
-        <p style="margin:0; font-size:13.5px; color:var(--ink);">
-          No computador, abra <strong>Conectar Celular (QR Code)</strong> e escaneie o novo QR Code para reconectar ao lote ativo.
+        <div style="font-weight:500; color:var(--danger); margin-bottom:4px;">Pareamento expirado</div>
+        <p style="margin:0; font-size:13.5px; color:var(--ink-secondary);">
+          No computador, abra Conectar celular e escaneie o novo QR Code para voltar a enviar livros.
         </p>
       </div>
     </div>
 
     <!-- Pedido de captura disparado pelo PC -->
-    <div class="card" x-show="pcRequestKind && !expired" x-cloak style="border-color:var(--warning-border); background:var(--warning-bg);">
-      <div class="card-body" style="padding:12px 14px;">
-        <strong style="color:var(--warning);">PC solicitou foto: <span x-text="kindLabel(pcRequestKind)"></span></strong>
-        <div style="font-size:12.5px; color:var(--ink-secondary);">Toque no botão abaixo para fotografar agora.</div>
+    <div class="notice-bar is-warning" x-show="pcRequestKind && !expired" x-cloak>
+      <div class="notice-bar-head">
+        <div>
+          <div style="font-weight:500; color:var(--warning);">PC solicitou <span x-text="kindLabel(pcRequestKind)"></span></div>
+          <div style="font-size:12px; color:var(--ink-secondary);">Toque abaixo para fotografar</div>
+        </div>
       </div>
     </div>
 
@@ -51,15 +57,15 @@
     <div
       x-show="feedback"
       x-cloak
-      class="badge"
-      style="padding:10px 14px; border-radius:var(--radius); font-size:13.5px; justify-content:center; white-space:normal; text-align:center;"
-      :class="feedback && feedback.tone === 'danger' ? 'badge-danger' : (feedback && feedback.tone === 'warning' ? 'badge-warning' : 'badge-success')"
-      x-text="feedback ? feedback.text : ''"
-    ></div>
+      class="notice-bar"
+      :class="feedback && feedback.tone === 'danger' ? 'is-error' : (feedback && feedback.tone === 'warning' ? 'is-warning' : 'is-valid')"
+    >
+      <div class="notice-bar-head" style="justify-content:center;" x-text="feedback ? feedback.text : ''"></div>
+    </div>
 
     <!-- Seletor de Tipo de Foto -->
     <section x-show="!expired">
-      <div class="field-label" style="margin-bottom:6px;">Tipo de captura</div>
+      <div class="field-label" style="margin-bottom:8px;">O que você vai fotografar</div>
       <div class="kind-grid">
         <template x-for="k in kinds" :key="k.id">
           <button
@@ -73,7 +79,7 @@
       </div>
     </section>
 
-    <!-- Botão Principal Gigante (Câmera Nativa) -->
+    <!-- Botão Principal (Câmera Nativa) -->
     <section x-show="!expired">
       <input
         x-ref="cameraInput"
@@ -89,27 +95,32 @@
         @click="$refs.cameraInput.click()"
         :disabled="uploading"
       >
-        <span class="spinner" style="width:22px;height:22px;border-width:3px;" x-show="uploading" x-cloak></span>
-        <span x-text="uploading ? 'Enviando foto para o PC...' : 'Fotografar Livro (' + kindLabel(kind) + ')'"></span>
-        <small>Abre a câmera nativa do celular e envia automaticamente</small>
+        <span class="spinner" style="width:20px;height:20px;" x-show="uploading" x-cloak></span>
+        <svg class="ico" style="width:22px;height:22px;" x-show="!uploading" viewBox="0 0 24 24">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        <span x-text="uploading ? 'Enviando foto' : (kind === 'unknown' ? 'Fotografar livro' : (kind === 'cip' ? 'Fotografar ficha CIP' : 'Fotografar ' + kindLabel(kind).toLowerCase()))"></span>
+        <small>Abre a câmera do aparelho e envia direto ao lote</small>
       </button>
     </section>
 
     <!-- Campo Rápido de ISBN Manual -->
     <section class="card" x-show="!expired">
       <div class="card-body">
-        <label class="field-label" for="mobile-isbn-input">Digitar ISBN manualmente (opcional)</label>
+        <label class="field-label" for="mobile-isbn-input">Digitar ISBN</label>
         <form style="display:flex; gap:8px;" @submit.prevent="submitIsbn()">
           <input
             id="mobile-isbn-input"
             type="text"
             inputmode="numeric"
             class="input mono"
+            style="height:44px;"
             x-model="isbnInput"
-            placeholder="978..."
+            placeholder="9788535914849"
             autocomplete="off"
           >
-          <button type="submit" class="btn btn-primary" style="min-height:42px; padding:0 16px;" :disabled="isbnBusy || !isbnInput.trim()">
+          <button type="submit" class="btn btn-ink" style="height:44px; padding:0 16px;" :disabled="isbnBusy || !isbnInput.trim()">
             <span class="spinner" x-show="isbnBusy" x-cloak></span>
             Enviar
           </button>
@@ -119,20 +130,20 @@
 
     <!-- Lista dos Últimos Envios -->
     <section>
-      <div class="field-label" style="margin-bottom:6px;">Últimos envios desta sessão (<span x-text="history.length"></span>)</div>
-      <div style="display:flex; flex-direction:column; gap:6px;">
+      <div class="field-label" style="margin-bottom:8px;">Enviados nesta sessão <span class="mono" style="color:var(--ink-muted);" x-text="history.length"></span></div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
         <template x-if="history.length === 0">
           <div class="mobile-feed-item" style="justify-content:center; color:var(--ink-muted); font-size:13px;">
-            Nenhum livro enviado ainda.
+            Nenhum livro enviado ainda
           </div>
         </template>
         <template x-for="item in history" :key="item.uid">
           <div class="mobile-feed-item">
             <div style="min-width:0;">
-              <div style="font-weight:600; font-size:13.5px;" x-text="item.label"></div>
+              <div style="font-weight:500; font-size:13.5px;" x-text="item.label"></div>
               <div class="mono" style="font-size:11.5px; color:var(--ink-muted);" x-text="item.time"></div>
             </div>
-            <span class="badge" :class="item.tone" x-text="item.status"></span>
+            <span class="meta-tag" :class="item.tone === 'badge-danger' ? 'meta-tag-danger' : (item.tone === 'badge-success' ? 'meta-tag-success' : '')" x-text="item.status"></span>
           </div>
         </template>
       </div>

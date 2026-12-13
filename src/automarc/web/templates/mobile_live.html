@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>AutoMARC 2.0 — Scanner Contínuo ao Vivo</title>
+  <title>AutoMARC 2.0 — Scanner contínuo</title>
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
   <link rel="stylesheet" href="/static/css/automarc.css">
   <script src="/static/vendor/zxing-browser.min.js" defer></script>
@@ -16,36 +16,36 @@
   <!-- Viewfinder Tela Cheia -->
   <video x-ref="liveVideo" class="live-video" playsinline muted autoplay></video>
 
-  <!-- Sobreposição de Controles do Scanner -->
+  <!-- Sobreposição de Controles -->
   <div class="live-overlay" x-show="!expired && !fallbackReason">
 
     <!-- Barra Superior -->
     <div class="live-topbar">
-      <div class="live-pill">
+      <div class="live-control-pill" style="cursor:default;">
         <span class="dot" :class="connected ? 'dot-online' : 'dot-warn'"></span>
-        <span x-text="connected ? ('Lote #' + (batchId || '?') + ' • Ao vivo') : 'Conectando...'"></span>
+        <span class="tabular" x-text="connected ? ('Lote #' + (batchId || '?')) : 'Conectando'"></span>
       </div>
 
-      <div style="display:flex; gap:6px;">
+      <div style="display:flex; gap:8px;">
         <button
           type="button"
-          class="live-pill"
+          class="live-control-pill"
           x-show="torchSupported"
           x-cloak
           @click="toggleTorch()"
-          x-text="torchOn ? 'Lanterna: ON' : 'Lanterna'"
+          x-text="torchOn ? 'Lanterna ligada' : 'Lanterna'"
         ></button>
         <button
           type="button"
-          class="live-pill"
+          class="live-control-pill"
           @click="soundOn = !soundOn"
-          x-text="soundOn ? 'Som: ON' : 'Som: OFF'"
+          x-text="soundOn ? 'Som ligado' : 'Sem som'"
         ></button>
         <button
           type="button"
-          class="live-pill"
+          class="live-control-pill tabular"
           @click="showHistory = !showHistory"
-          x-text="'Envios (' + history.length + ')'"
+          x-text="'Envios · ' + history.length"
         ></button>
       </div>
     </div>
@@ -55,8 +55,8 @@
       <div class="live-reticle" :class="{ scanned: scannedFlash }">
         <div class="live-laser"></div>
       </div>
-      <div class="live-pill" style="font-weight:500;">
-        Aponte para o código de barras ISBN (978 / 979)
+      <div class="live-control-pill" style="height:32px; cursor:default;">
+        Aponte para o código de barras ISBN
       </div>
 
       <div
@@ -68,21 +68,20 @@
       ></div>
     </div>
 
-    <!-- Controles Inferiores (Foto de Capa/Ficha sem sair da câmera) -->
+    <!-- Controles Inferiores -->
     <div class="live-bottom">
-      <!-- Gaveta rápida de envios -->
       <div
         x-show="showHistory"
         x-cloak
-        style="max-height:170px; overflow-y:auto; background:rgba(16,18,19,0.88); border:1px solid rgba(255,255,255,0.2); border-radius:var(--radius-lg); padding:10px; display:flex; flex-direction:column; gap:6px;"
+        style="max-height:168px; overflow-y:auto; background:rgba(18,17,15,0.88); border:1px solid rgba(239,233,222,0.16); border-radius:var(--radius-card); padding:12px; display:flex; flex-direction:column; gap:8px;"
       >
         <template x-if="history.length === 0">
-          <div style="font-size:12.5px; color:#cbd5e1; text-align:center;">Nenhum livro enviado ainda.</div>
+          <div style="font-size:12.5px; color:#aaa398; text-align:center;">Nenhum livro enviado ainda</div>
         </template>
         <template x-for="item in history" :key="item.uid">
-          <div style="display:flex; justify-content:space-between; gap:8px; font-size:12.5px; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:4px;">
+          <div style="display:flex; justify-content:space-between; gap:8px; font-size:12.5px; border-bottom:1px solid rgba(239,233,222,0.1); padding-bottom:6px;">
             <span class="mono" x-text="item.label"></span>
-            <span style="color:#86efac;" x-text="item.status"></span>
+            <span style="color:#4cc38a;" x-text="item.status"></span>
           </div>
         </template>
       </div>
@@ -107,10 +106,14 @@
           :disabled="!cameraReady || capturingPhoto"
         >
           <span class="spinner" x-show="capturingPhoto" x-cloak></span>
-          <span x-text="capturingPhoto ? 'Enviando...' : 'Fotografar Capa / Ficha (' + kindLabel(kind) + ')'"></span>
+          <svg class="ico" x-show="!capturingPhoto" viewBox="0 0 24 24">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+          <span x-text="capturingPhoto ? 'Enviando' : 'Fotografar Capa / Ficha'"></span>
         </button>
-        <a :href="nativeFallbackHref" class="live-pill" style="text-decoration:none; min-height:54px; border-radius:var(--radius-lg);">
-          Modo Nativo
+        <a :href="nativeFallbackHref" class="live-control-pill" style="text-decoration:none; height:48px;">
+          Câmera nativa
         </a>
       </div>
     </div>
@@ -119,19 +122,26 @@
 
   <!-- Fallback: Expirado ou Câmera indisponível / HTTP -->
   <div class="live-fallback" x-show="expired || Boolean(fallbackReason)" x-cloak>
-    <div class="brand-mark" style="width:44px;height:44px;font-size:16px;">M21</div>
-    <h1 style="font-family:var(--font-serif); margin:0; font-size:21px;" x-text="expired ? 'Pareamento expirado' : 'Scanner ao vivo indisponível'"></h1>
+    <span class="brand-glyph" style="width:36px;height:36px;" aria-hidden="true">
+      <svg class="ico" style="width:28px;height:28px;" viewBox="0 0 24 24">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        <path d="M9 7h7"/>
+        <path d="M9 11h5"/>
+      </svg>
+    </span>
+    <h1 style="font-family:var(--font-serif); font-weight:500; margin:0; font-size:21px;" x-text="expired ? 'Pareamento expirado' : 'Scanner ao vivo indisponível'"></h1>
     <p
-      style="margin:0; max-width:360px; color:var(--ink-secondary); font-size:14px;"
-      x-text="expired ? 'Escaneie um novo QR Code no computador (Conectar Celular) para continuar catalogando.' : fallbackReason"
+      style="margin:0; max-width:340px; color:var(--ink-secondary); font-size:14px;"
+      x-text="expired ? 'Escaneie um novo QR Code no computador para continuar catalogando.' : fallbackReason"
     ></p>
     <a
       x-show="!expired"
       :href="nativeFallbackHref"
       class="btn btn-primary"
-      style="min-height:48px; padding:0 22px; font-size:15px; text-decoration:none;"
+      style="height:44px; padding:0 20px; text-decoration:none;"
     >
-      Abrir Modo Câmera Nativa (/mobile)
+      Abrir câmera nativa
     </a>
   </div>
 

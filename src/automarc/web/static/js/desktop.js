@@ -84,7 +84,7 @@ function automarcDesktop() {
     standardBusy: false,
     approveBusy: false,
     confirmingReview: false,
-    disambigOpen: true,
+    disambigOpen: false,
     editionBusyIdx: null,
 
     // Modais
@@ -642,6 +642,16 @@ function automarcDesktop() {
 
     statusClass(status) {
       return (AM.STATUS_META[status] && AM.STATUS_META[status].cls) || "badge-neutral";
+    },
+
+    plural(n, singular, plural) {
+      return `${n} ${n === 1 ? singular : plural}`;
+    },
+
+    itemYear(item) {
+      return item && item.result && item.result.book && item.result.book.year
+        ? String(item.result.book.year)
+        : "";
     },
 
     itemAiCount(item) {
