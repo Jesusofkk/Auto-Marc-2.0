@@ -117,18 +117,6 @@ AUTOMARC_CUTTER_TABLE=pha
 
 ---
 
-## Testes e verificação
-
-A suíte atual conta com **160 testes automatizados 100% offline** (sem depender de internet nem baixar modelos de OCR durante os testes):
-
-```powershell
-uv run --offline pytest -q
-uv run --offline ruff check .
-uv run --offline ruff format --check .
-```
-
----
-
 ## Estrutura do projeto
 
 ```text
