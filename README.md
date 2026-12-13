@@ -106,7 +106,7 @@ AUTOMARC_STANDARD=rda
 AUTOMARC_CUTTER_TABLE=pha
 ```
 
-> Chaves digitadas pela interface valem apenas durante a sessão atual; para mantê-las entre reinicializações, use o `.env`. A lista completa de variáveis está em [FASE_2.md](FASE_2.md), [FASE_3.md](FASE_3.md) e [FASE_4A.md](FASE_4A.md).
+> Chaves digitadas pela interface valem apenas durante a sessão atual; para mantê-las entre reinicializações, use o `.env`. Todas as variáveis aceitas podem ser consultadas em `src/automarc/config.py`.
 
 ---
 
@@ -143,12 +143,6 @@ src/automarc/
 ├── mobile/                      # Certificado TLS local, pareamento por QR Code e hub WebSocket
 └── web/                         # FastAPI, rotas REST/WS, templates Desktop/Mobile e assets 100% locais
 ```
-
-Documentação técnica detalhada por etapa:
-- [FASE_2.md](FASE_2.md) — SQLite, conectores Z39.50/SRU/REST e regras de cruzamento
-- [FASE_3.md](FASE_3.md) — Pipeline de visão, parser de capa/CIP e sugestão por IA
-- [FASE_4A.md](FASE_4A.md) — Contrato da API REST, WebSockets, normas e perfis de exportação
-- [FASE_4B.md](FASE_4B.md) — Interface Desktop, páginas Mobile e roteiro de teste no Wi-Fi
 
 ---
 
