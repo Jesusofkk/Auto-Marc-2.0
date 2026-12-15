@@ -26,6 +26,10 @@ def data_dir() -> Path:
 
 def app_data_dir() -> Path:
     """Dados mutáveis do usuário, independentes de _MEIPASS e da pasta de exportação."""
+    if getattr(sys, "frozen", False):
+        folder = Path(sys.executable).parent
+        if (folder / "portable.flag").is_file():
+            return folder / "data"
     local = os.environ.get("LOCALAPPDATA")
     return (Path(local) if local else Path.home() / ".local" / "share") / "AutoMARC"
 

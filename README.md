@@ -1,5 +1,11 @@
 # AutoMARC 2.0
 
+**[Site oficial](https://jesusofkk.github.io/Auto-Marc-2.0/)** · **[Baixar para Windows x64](https://github.com/Jesusofkk/Auto-Marc-2.0/releases/latest)**
+
+No Windows, dê dois cliques no `.exe` ou extraia o `.zip` completo e abra `AutoMARC.exe` para iniciar mais rápido. O programa abre no navegador. Use **Encerrar** para parar o servidor quando terminar.
+
+O executável não tem certificado comercial de assinatura. Se o SmartScreen exibir um aviso, confira a origem e o hash em `SHA256SUMS.txt`. Se você confia no arquivo e a biblioteca permite, escolha **Mais informações → Executar assim mesmo**.
+
 Catalogar pilhas de livros digitando cada subcampo MARC21 na mão consome tempo demais e fica ainda pior quando um livro chega sem código de barras ou só com a capa e a ficha catalográfica na mão.
 
 O **AutoMARC 2.0** é uma aplicação web local feita em Python para ajudar bibliotecários e catalogadores nessa rotina. Você bipa o ISBN no computador, sobe uma lista em CSV ou usa a câmera do próprio celular pelo Wi-Fi para fotografar códigos de barras, capas e fichas catalográficas. O programa consulta bases MARC21 e APIs bibliográficas em paralelo, cruza os dados mostrando de onde veio cada campo, deixa você revisar tudo num editor próprio e exporta o lote pronto para importar no **Koha**, **Biblivre 5**, **Pergamum** ou **Sophia Biblioteca**.
@@ -55,7 +61,7 @@ uv sync --locked
 uv run automarc
 ```
 
-O servidor sobe localmente e abre automaticamente [http://127.0.0.1:8000/](http://127.0.0.1:8000/) no navegador.
+O servidor abre [http://127.0.0.1:8000/](http://127.0.0.1:8000/) no navegador. Se as portas 8000 ou 8443 estiverem em uso por outro programa, o AutoMARC escolhe portas próximas e registra os endereços em `%LOCALAPPDATA%\AutoMARC\automarc.log`.
 
 Se preferir rodar sem abrir o navegador de imediato:
 
@@ -65,6 +71,16 @@ uv run automarc
 ```
 
 A documentação interativa da API fica disponível em `http://127.0.0.1:8000/docs` enquanto o servidor estiver rodando.
+
+### Modo portátil e empacotamento no Windows
+
+Para guardar banco, configurações, certificados e log junto do executável, crie um arquivo vazio chamado `portable.flag` ao lado dele antes de abrir. Use uma pasta com permissão de escrita. Os dados vão para a subpasta `data`. Os lotes já existentes em `%LOCALAPPDATA%\AutoMARC` não são movidos automaticamente.
+
+Para gerar o ZIP, o executável único e o arquivo de hashes em `dist/release/`, rode no Windows x64 com Python 3.12 e uv
+
+```powershell
+uv run --locked --with pyinstaller==6.22.3 scripts/build_windows.py
+```
 
 ---
 
@@ -141,7 +157,7 @@ src/automarc/
 - [x] **Fase 3:** Visão em cascata (`zxing-cpp` → VLM → `RapidOCR`), parser de ficha catalográfica e sugestão por IA
 - [x] **Fase 4A:** Servidor dual HTTP/HTTPS, pareamento do celular, API REST/WebSocket, RDA/AACR2 e perfis ILS
 - [x] **Fase 4B:** Interface web Desktop, Editor Dual, páginas Mobile e assets 100% locais
-- [ ] **Fase 5:** Empacotamento em executável standalone para Windows (`AutoMARC.exe` via PyInstaller)
+- [x] **Fase 5:** Executável e ZIP para Windows x64, GitHub Release e site oficial no GitHub Pages
 
 ---
 

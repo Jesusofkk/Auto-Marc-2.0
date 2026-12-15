@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoMARC 2.0 — Catalogação MARC21 para bibliotecas</title>
+  <meta name="description" content="Crie registros MARC21 a partir de ISBNs, fotos ou listas em CSV. Revise e exporte para o sistema da sua biblioteca. Gratuito para Windows.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Principal">
+      <a class="brand" href="./"><img src="favicon.svg" alt="" width="32" height="32">AutoMARC</a>
+      <a href="#passos">Como funciona</a>
+      <a href="#baixar">Downloads</a>
+      <a href="#codigo">Desenvolvedores</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="titulo">
+      <div>
+        <div class="eyebrow"><span class="barcode"></span>Catalogação bibliográfica</div>
+        <h1 id="titulo">AutoMARC <em>2.0</em></h1>
+        <p class="intro">Bipe o ISBN ou fotografe a capa e o AutoMARC monta uma ficha MARC21 para você revisar. Confira a origem de cada campo e exporte o lote para o sistema da biblioteca.</p>
+        <div class="actions">
+          <a class="button" data-asset="exe" href="https://github.com/Jesusofkk/Auto-Marc-2.0/releases/latest">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+            Baixar para Windows
+          </a>
+          <a href="https://github.com/Jesusofkk/Auto-Marc-2.0">Código-fonte no GitHub <span aria-hidden="true">↗</span></a>
+        </div>
+        <p class="meta"><span id="version">v2.0.0</span> · Windows x64 · Gratuito · <a href="#baixar">Opção em ZIP</a></p>
+      </div>
+      <figure>
+        <div class="record">
+          <div class="record-head">
+            <div class="cover" aria-hidden="true">
+              <span>Ana Ribeiro</span>
+              O livro<br>das águas
+              <svg viewBox="0 0 96 72">
+                <circle cx="59" cy="25" r="19" fill="#e5ae64"/>
+                <path fill="#205666" d="M0 30Q17 14 40 29T96 26V72H0Z"/>
+                <g stroke="#faf1d9" fill="none" stroke-width="1.5">
+                  <path id="wave" d="M-5 34Q16 16 43 33T101 28"/>
+                  <use href="#wave" y="6"/><use href="#wave" y="12"/><use href="#wave" y="18"/>
+                  <use href="#wave" y="24"/><use href="#wave" y="30"/><use href="#wave" y="36"/>
+                </g>
+              </svg>
+            </div>
+            <div class="book">
+              <span class="status">Em revisão</span>
+              <h2>O livro das águas</h2>
+              <span>Ana Ribeiro · 2024</span>
+            </div>
+            <div class="spine"><small>090</small>869.3<br>R367l</div>
+          </div>
+          <div class="switch" role="group" aria-label="Visualização da ficha de exemplo" hidden>
+            <button type="button" aria-pressed="true" aria-controls="form">Formulário</button>
+            <button type="button" aria-pressed="false" aria-controls="marc">Tabela MARC21</button>
+          </div>
+          <dl id="form">
+            <div><dt>Autor <code>100</code></dt><dd>Ribeiro, Ana</dd></div>
+            <div><dt>Título <code>245</code></dt><dd>O livro das águas</dd></div>
+            <div><dt>Publicação <code>264</code></dt><dd>Recife, Maré, 2024</dd></div>
+            <div><dt>Descrição <code>300</code></dt><dd>184 páginas</dd></div>
+          </dl>
+          <table id="marc" aria-label="Campos MARC21 da ficha de exemplo" hidden>
+            <tbody>
+              <tr><th>100</th><td>1&nbsp;</td><td><b>$a</b> Ribeiro, Ana</td></tr>
+              <tr><th>245</th><td>12</td><td><b>$a</b> O livro das águas / <b>$c</b> Ana Ribeiro.</td></tr>
+              <tr><th>264</th><td>&nbsp;1</td><td><b>$a</b> Recife : <b>$b</b> Maré, <b>$c</b> 2024.</td></tr>
+              <tr><th>300</th><td>&nbsp;&nbsp;</td><td><b>$a</b> 184 páginas</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <figcaption>Ficha de exemplo · Editor Dual</figcaption>
+      </figure>
+    </section>
+
+    <section id="passos">
+      <h2>Do livro na mão ao registro no catálogo</h2>
+      <ol>
+        <li>
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 10V5h6m14 0h6v5m0 12v5h-6M9 27H3v-5M8 11v10m4-10v10m3-10v10m5-10v10m4-10v10"/></svg>
+          <h3>Identifique o livro</h3>
+          <p>Bipe o ISBN, envie um CSV ou conecte o celular ao mesmo Wi-Fi. Leia o QR Code para tirar fotos (HTTP) ou escanear vários livros em sequência (HTTPS).</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 5h5v22H5zm5 3h6v19h-6zm7 0 5-2 6 19-5 2zM5 11h5m0 11h6m5-2 5-2"/></svg>
+          <h3>Confira as fontes</h3>
+          <p>O AutoMARC cruza registros MARC21 e dados da BN Brasil, Library of Congress (LoC), Harvard, BrasilAPI/CBL, Open Library e Google Books.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M17 5H5v22h22V16M10 11h5m-5 5h2m4 1L26 7l-3-3-10 10-1 5zM10 23h12"/></svg>
+          <h3>Revise a ficha</h3>
+          <p>No Editor Dual, alterne entre o formulário e a tabela MARC21. Calcule o Cutter pela tabela PHA no campo <code>090</code> e escolha entre RDA e AACR2.</p>
+        </li>
+        <li>
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 7H4v20h23V16M14 18 27 5m-9 0h9v9M9 22h11"/></svg>
+          <h3>Exporte o lote</h3>
+          <p>Gere <code>.mrc</code>, <code>.mrk</code> ou <code>.xml</code> para Koha, Biblivre 5, Pergamum ou Sophia Biblioteca. Para o Pergamum, escolha UTF-8, MARC-8 ou Latin-1 no <code>.mrc</code>.</p>
+        </li>
+      </ol>
+      <aside>
+        <h3>O que fica no computador?</h3>
+        <p>O programa roda localmente e guarda os lotes e o histórico no computador da biblioteca. A leitura de códigos de barras e o reconhecimento de texto em fotos (OCR) funcionam offline, de graça e sem chave de IA. As buscas enviam os termos da consulta aos catálogos pela internet. Só há envio a um provedor de IA se você configurar e usar esse recurso.</p>
+      </aside>
+    </section>
+
+    <section id="baixar">
+      <h2>Qual arquivo baixar?</h2>
+      <p>Os dois têm os mesmos recursos e abrem no navegador. Você não precisa instalar Python.</p>
+      <div class="choice">
+        <a data-asset="exe" href="https://github.com/Jesusofkk/Auto-Marc-2.0/releases/latest">Arquivo único (.exe) ↓</a>
+        <p>Dê dois cliques no arquivo baixado. Aguarde alguns segundos enquanto o programa prepara os arquivos para abrir.</p>
+      </div>
+      <div class="choice">
+        <a data-asset="zip" href="https://github.com/Jesusofkk/Auto-Marc-2.0/releases/latest">Pasta portátil (.zip) ↓</a>
+        <p>Para abrir mais rápido no dia a dia, extraia a pasta inteira e execute <code>AutoMARC.exe</code>. Mantenha a pasta <code>_internal</code> junto dele.</p>
+      </div>
+      <details open>
+        <summary>Se o Windows SmartScreen mostrar um aviso</summary>
+        <p>O AutoMARC é gratuito e não tem certificado comercial de assinatura. Confira a origem do arquivo e os <a data-asset="sha" href="https://github.com/Jesusofkk/Auto-Marc-2.0/releases/latest">códigos SHA-256</a>. Se você confia na origem e a biblioteca permite, selecione <strong>Mais informações → Executar assim mesmo</strong>.</p>
+      </details>
+      <details>
+        <summary>Como guardar os dados na pasta do programa?</summary>
+        <p>O padrão é <code>%LOCALAPPDATA%\AutoMARC</code>. Para usar uma pasta portátil, crie um arquivo vazio chamado <code>portable.flag</code> ao lado do executável antes de abrir. Os novos dados ficam em <code>data</code>. Os lotes antigos não são movidos automaticamente.</p>
+      </details>
+    </section>
+
+    <section id="codigo">
+      <h2>Para desenvolvedores</h2>
+      <p>Com Python 3.12, Git e <a href="https://docs.astral.sh/uv/">uv</a> instalados, execute no terminal</p>
+      <pre><code>git clone https://github.com/Jesusofkk/Auto-Marc-2.0.git
+cd Auto-Marc-2.0
+uv sync --locked
+uv run automarc</code></pre>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="favicon.svg" alt="" width="24" height="24">AutoMARC</a>
+    <a href="https://github.com/Jesusofkk/Auto-Marc-2.0#readme">Guia de uso ↗</a>
+    <a href="https://github.com/Jesusofkk/Auto-Marc-2.0/issues">Relatar problema ↗</a>
+  </footer>
+</body>
+</html>
