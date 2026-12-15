@@ -267,8 +267,9 @@ def _run_desktop(settings: Settings) -> None:
 
     if state["already_running"]:
         if not focus_existing_window():
+            local_close = threading.Event()
             run_desktop_window(
-                url, settings, on_close=shutdown_done.set, shutdown_event=shutdown_done
+                url, settings, on_close=local_close.set, shutdown_event=local_close
             )
         return
 

@@ -47,6 +47,7 @@ def freeze(mode: str) -> None:
         "zxingcpp",
         "certifi",
         "pymarc",
+        "pillow_heif",
         "webview",
         "pythonnet",
         "clr_loader",

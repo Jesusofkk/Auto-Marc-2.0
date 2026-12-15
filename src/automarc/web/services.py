@@ -160,7 +160,11 @@ class Services:
                     await self.save(row, result)
                     return
         except Exception as exc:
-            error = f"Falha na captura ({type(exc).__name__})"
+            logging.exception("Falha na captura do item %d", row.id)
+            if type(exc) is ValueError and str(exc):
+                error = str(exc)
+            else:
+                error = f"Falha na captura ({type(exc).__name__})"
         if self.repo.get_item(row.id) == row:
             await self.notify(self.repo.update_item(row.id, ItemStatus.ERROR, error=error))
 

@@ -66,8 +66,8 @@ class Settings(BaseSettings):
     ai_timeout: float = Field(default=30, gt=0, allow_inf_nan=False)
     vision_vlm_enabled: bool = False
     vision_ocr_enabled: bool = True
-    vision_max_bytes: int = Field(default=20 * 1024 * 1024, gt=0)
-    vision_max_pixels: int = Field(default=50_000_000, gt=0)
+    vision_max_bytes: int = Field(default=30 * 1024 * 1024, gt=0)
+    vision_max_pixels: int = Field(default=120_000_000, gt=0)
     vision_max_side: int = Field(default=2400, gt=0)
     vision_ocr_min_confidence: float = Field(default=0.5, ge=0, le=1)
 
