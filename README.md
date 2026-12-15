@@ -2,13 +2,13 @@
 
 **[Site oficial](https://jesusofkk.github.io/Auto-Marc-2.0/)** · **[Baixar para Windows x64](https://github.com/Jesusofkk/Auto-Marc-2.0/releases/latest)**
 
-No Windows, dê dois cliques no `.exe` ou extraia o `.zip` completo e abra `AutoMARC.exe` para iniciar mais rápido. O programa abre no navegador. Use **Encerrar** para parar o servidor quando terminar.
+No Windows, dê dois cliques no `.exe` ou extraia o `.zip` completo e abra `AutoMARC.exe` para iniciar mais rápido. O programa abre em **janela própria do Windows** (aplicativo desktop standalone, sem abrir abas no navegador). Basta fechar a janela no `X` ou clicar em **Encerrar** para finalizar tudo limpo.
 
 O executável não tem certificado comercial de assinatura. Se o SmartScreen exibir um aviso, confira a origem e o hash em `SHA256SUMS.txt`. Se você confia no arquivo e a biblioteca permite, escolha **Mais informações → Executar assim mesmo**.
 
 Catalogar pilhas de livros digitando cada subcampo MARC21 na mão consome tempo demais e fica ainda pior quando um livro chega sem código de barras ou só com a capa e a ficha catalográfica na mão.
 
-O **AutoMARC 2.0** é uma aplicação web local feita em Python para ajudar bibliotecários e catalogadores nessa rotina. Você bipa o ISBN no computador, sobe uma lista em CSV ou usa a câmera do próprio celular pelo Wi-Fi para fotografar códigos de barras, capas e fichas catalográficas. O programa consulta bases MARC21 e APIs bibliográficas em paralelo, cruza os dados mostrando de onde veio cada campo, deixa você revisar tudo num editor próprio e exporta o lote pronto para importar no **Koha**, **Biblivre 5**, **Pergamum** ou **Sophia Biblioteca**.
+O **AutoMARC 2.0** é um aplicativo desktop local feito em Python para ajudar bibliotecários e catalogadores nessa rotina. Você bipa o ISBN no computador, sobe uma lista em CSV ou usa a câmera do próprio celular pelo Wi-Fi para fotografar códigos de barras, capas e fichas catalográficas. O programa consulta bases MARC21 e APIs bibliográficas em paralelo, cruza os dados mostrando de onde veio cada campo, deixa você revisar tudo num editor próprio e exporta o lote pronto para importar no **Koha**, **Biblivre 5**, **Pergamum** ou **Sophia Biblioteca**.
 
 Ele roda na sua máquina, guarda histórico e cache em SQLite local e **funciona de graça sem precisar de nenhuma chave de IA** (código de barras + OCR local). Se você quiser usar um modelo de visão (Gemini, OpenAI ou Ollama rodando localmente) para capas difíceis ou sugestões de CDD/assuntos, basta ativar nas configurações.
 
@@ -61,14 +61,7 @@ uv sync --locked
 uv run automarc
 ```
 
-O servidor abre [http://127.0.0.1:8000/](http://127.0.0.1:8000/) no navegador. Se as portas 8000 ou 8443 estiverem em uso por outro programa, o AutoMARC escolhe portas próximas e registra os endereços em `%LOCALAPPDATA%\AutoMARC\automarc.log`.
-
-Se preferir rodar sem abrir o navegador de imediato:
-
-```powershell
-$env:AUTOMARC_OPEN_BROWSER = "false"
-uv run automarc
-```
+O programa abre em janela própria usando WebView2 nativo do Windows. Se preferir abrir no navegador tradicional ou rodar apenas o servidor em segundo plano, use `uv run automarc --browser` ou `uv run automarc --headless`. Se as portas 8000 ou 8443 estiverem em uso por outro programa, o AutoMARC escolhe portas próximas e registra os endereços em `%LOCALAPPDATA%\AutoMARC\automarc.log`.
 
 A documentação interativa da API fica disponível em `http://127.0.0.1:8000/docs` enquanto o servidor estiver rodando.
 

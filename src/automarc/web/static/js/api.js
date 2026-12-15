@@ -184,7 +184,26 @@ window.AutoMARC = (() => {
     return match ? decodeURIComponent(match[1].replace(/"/g, "")) : fallback;
   }
 
-  function triggerDownload(blob, filename) {
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const result = String(reader.result || "");
+        const idx = result.indexOf(",");
+        resolve(idx >= 0 ? result.slice(idx + 1) : result);
+      };
+      reader.onerror = () => reject(reader.error || new Error("Falha ao ler arquivo exportado"));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function triggerDownload(blob, filename) {
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_export === "function") {
+      const b64 = await blobToBase64(blob);
+      const res = await window.pywebview.api.save_export(filename, b64);
+      if (res && res.error) throw new Error(res.error);
+      return res || { saved: false };
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -193,6 +212,7 @@ window.AutoMARC = (() => {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { saved: true, filename };
   }
 
   return {

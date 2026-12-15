@@ -1,6 +1,6 @@
 [project]
 name = "automarc"
-version = "2.0.0"
+version = "2.0.1"
 description = "Núcleo de catalogação de livros em MARC21"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -18,6 +18,7 @@ dependencies = [
     "python-multipart>=0.0.34",
     "segno>=1.6.6",
     "cryptography>=51.0.1",
+    "pywebview>=6.2.1",
 ]
 
 [project.scripts]

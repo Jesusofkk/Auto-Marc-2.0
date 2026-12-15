@@ -281,7 +281,10 @@ function automarcDesktop() {
         await AM.apiFetch("/api/system/shutdown", { method: "POST" });
         this.serverStopped = true;
         this.closeModal();
-        this.notify("AutoMARC encerrando... Você já pode fechar esta aba.", "warning", 10000);
+        const shutdownMsg = window.pywebview
+          ? "Encerrando o AutoMARC..."
+          : "AutoMARC encerrando... Você já pode fechar esta aba.";
+        this.notify(shutdownMsg, "warning", 10000);
       } catch (err) {
         this.notify(err.message, "danger");
       } finally {
@@ -1382,9 +1385,14 @@ function automarcDesktop() {
         const fallback = `automarc-${this.activeBatchId}-${body.profile}.${body.format}`;
         const filename = AM.parseFilename(resp.headers.get("content-disposition"), fallback);
         const count = resp.headers.get("x-record-count") || eligible.length;
-        AM.triggerDownload(blob, filename);
-        this.notify(`Exportação concluída: ${count} registro(s) em ${filename}.`, "success", 5000);
-        this.closeModal();
+        const saveResult = await AM.triggerDownload(blob, filename);
+        if (saveResult && saveResult.cancelled) {
+          this.notify("Exportação cancelada pelo usuário.", "info", 3000);
+        } else {
+          const destino = (saveResult && saveResult.path) || filename;
+          this.notify(`Exportação concluída: ${count} registro(s) salvo(s) em ${destino}.`, "success", 5000);
+          this.closeModal();
+        }
         await this.loadItems(this.activeBatchId, true);
       } catch (err) {
         this.notify(err.message, "danger");

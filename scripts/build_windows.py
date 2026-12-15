@@ -40,16 +40,36 @@ def freeze(mode: str) -> None:
     ]
     for folder in ("data", "web/templates", "web/static"):
         args.extend(["--add-data", f"{ROOT / 'src/automarc' / folder};automarc/{folder}"])
-    for package in ("rapidocr_onnxruntime", "onnxruntime", "zxingcpp", "certifi", "pymarc"):
+    args.extend(["--add-data", f"{ICON};automarc/web/static"])
+    for package in (
+        "rapidocr_onnxruntime",
+        "onnxruntime",
+        "zxingcpp",
+        "certifi",
+        "pymarc",
+        "webview",
+        "pythonnet",
+        "clr_loader",
+        "proxy_tools",
+    ):
         args.extend(["--collect-all", package])
     # A wheel do zxing-cpp instala o runtime C++ ao lado do pacote Python.
     libs = Path(find_spec("zxingcpp").origin).parent.parent / "zxing_cpp.libs"
     for dll in libs.glob("*.dll"):
         args.extend(["--add-binary", f"{dll};zxing_cpp.libs"])
     for module in (
-        "uvicorn.logging", "uvicorn.loops.auto", "uvicorn.protocols.http.auto",
-        "uvicorn.protocols.websockets.auto", "uvicorn.lifespan.on", "websockets",
-        "cryptography", "lxml", "segno",
+        "uvicorn.logging",
+        "uvicorn.loops.auto",
+        "uvicorn.protocols.http.auto",
+        "uvicorn.protocols.websockets.auto",
+        "uvicorn.lifespan.on",
+        "websockets",
+        "cryptography",
+        "lxml",
+        "segno",
+        "clr",
+        "webview.platforms.winforms",
+        "webview.platforms.edgechromium",
     ):
         args.extend(["--hidden-import", module])
     subprocess.run([*args, "src/automarc/main.py"], cwd=ROOT, check=True)

@@ -12,6 +12,7 @@ type CutterTable = Literal["pha", "cutter_sanborn"]
 type Standard = Literal["rda", "aacr2"]
 type Profile = Literal["neutral", "koha", "biblivre", "pergamum", "sophia"]
 type Encoding = Literal["utf-8", "marc-8", "latin-1"]
+type UIMode = Literal["desktop", "browser", "headless"]
 
 
 def data_dir() -> Path:
@@ -72,6 +73,7 @@ class Settings(BaseSettings):
 
     http_port: int = Field(8000, ge=1, le=65535)
     https_port: int = Field(8443, ge=1, le=65535)
+    ui_mode: UIMode = "desktop"
     open_browser: bool = True
     mobile_enabled: bool = True
     mobile_lan_ip: str | None = None
